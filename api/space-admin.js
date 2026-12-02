@@ -1,5 +1,6 @@
 'use strict';
 const {admin,query,root,key,send}=require('../lib/core');
+const {managed}=require('../lib/cms-image');
 const MAX_PHOTOS=80;
 const LEGACY=/^\/assets\/space-refresh-20261104-(?:0[1-9]|1[0-9]|2[0-2])\.webp$/;
 const IMAGE_NAME=/^photos\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp|avif)$/i;
@@ -15,7 +16,7 @@ function cleanImages(items){
  for(const item of items){
   if(!item||typeof item!=='object'||typeof item.src!=='string')throw Object.assign(Error('사진 데이터가 올바르지 않습니다.'),{status:400});
   const src=item.src.trim();
-  if(!LEGACY.test(src)&&!storedPath(src))throw Object.assign(Error('허용되지 않은 사진 주소입니다.'),{status:400});
+  if(!LEGACY.test(src)&&!storedPath(src)&&!managed(src,'space'))throw Object.assign(Error('허용되지 않은 사진 주소입니다.'),{status:400});
   if(used.has(src))throw Object.assign(Error('동일한 사진은 중복 등록할 수 없습니다.'),{status:400});
   used.add(src);
   const alt=String(item.alt||'작가작업실 JEJU 공간').trim().slice(0,160);

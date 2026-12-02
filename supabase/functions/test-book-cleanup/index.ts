@@ -6,8 +6,9 @@ const paths: Record<string, RegExp> = {
   'space-media': /^photos\/[a-f0-9-]{36}\.(jpg|png|webp|avif)$/,
   'key-visual': /^[a-f0-9-]{36}\.(png|webp)$/,
   'key-visual-originals': /^[a-f0-9-]{36}\.(jpg|png|webp|avif)$/,
+  'cms-media-private': /^(news|space|kv)-[a-f0-9-]{36}\.(jpg|png|webp|avif)$/,
 };
-const privateBuckets = new Set(['book-originals', 'key-visual-originals']);
+const privateBuckets = new Set(['book-originals', 'key-visual-originals','cms-media-private']);
 const backupBucket = 'test-book-cleanup-backups';
 
 async function sha256(bytes: ArrayBuffer) {

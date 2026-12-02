@@ -2,6 +2,10 @@
   "version": 2,
   "rewrites": [
     {
+      "source": "/media/cms/:kind/:id/:slot",
+      "destination": "/api/news?_route=cms-image&kind=:kind&id=:id&slot=:slot"
+    },
+    {
       "source": "/media/books/:id/:slot",
       "destination": "/api/news?_route=book-image&id=:id&slot=:slot"
     },

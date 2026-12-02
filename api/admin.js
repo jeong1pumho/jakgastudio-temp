@@ -1,6 +1,7 @@
 const {root,key,ready,query,send,admin,selected}=require('../lib/core');
 const {cleanHtml}=require('../lib/rich');
 const {notify}=require('../lib/indexnow');
+const {managed}=require('../lib/cms-image');
 const MAX_PHOTOS=20;
 // Calendar-only NEWS display dates. These fields are not linked to room schedules.
 function validCalendarDate(value){
@@ -84,7 +85,7 @@ module.exports=async(req,res)=>{try{
   const images=b.images||[];
   if(!Array.isArray(images)||images.length>MAX_PHOTOS)return send(res,400,{error:'사진은 최대 20장입니다'});
   const prefix=root()+'/storage/v1/object/public/news-media/';
-  if(!images.every(x=>typeof x==='string'&&x.startsWith(prefix)&&x.length<1000))return send(res,400,{error:'허용되지 않은 사진 주소'});
+  if(!images.every(x=>managed(x,'news')||typeof x==='string'&&x.startsWith(prefix)&&x.length<1000))return send(res,400,{error:'허용되지 않은 사진 주소'});
   const slug=String(b.slug||('news-'+Date.now())).toLowerCase().trim();
   if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))return send(res,400,{error:'URL 주소 오류'});
   const status=String(b.status||'ongoing');

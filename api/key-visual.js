@@ -2,6 +2,7 @@
 const {root, key, query, send, admin} = require('../lib/core');
 const initial = require('../lib/key-visual-initial.json');
 const optimized = require('../lib/key-visual-optimized.json');
+const cmsImage = require('../lib/cms-image');
 const endpoint = '/rest/v1/key_visual?id=eq.1';
 module.exports = async (req, res) => {
   try {
@@ -20,14 +21,14 @@ module.exports = async (req, res) => {
           desktop:optimized[item.desktop]?.desktop || item.desktop,
           mobile:optimized[item.mobile]?.mobile || item.mobile
         }
-      })) : row.slides;
+      })) : cmsImage.slides(row.slides);
       return send(res, 200, {slides,revision:row.revision});
     }
     if (req.method !== 'PUT') return send(res, 405, {error:'지원하지 않는 요청입니다.'});
     const token = await admin(req);
     const {slides, revision} = req.body || {};
     const prefix = root() + '/storage/v1/object/public/key-visual/';
-    const isUpload = value => typeof value === 'string' && value.startsWith(prefix) &&
+    const isUpload = value => cmsImage.managed(value,'kv')||typeof value === 'string' && value.startsWith(prefix) &&
       /^[a-f0-9-]{36}\.(webp|png)$/.test(value.slice(prefix.length));
     const isAsset = value => initial.some(item => item.desktop === value) || isUpload(value);
     if (!Number.isInteger(revision) || revision < 0) {
@@ -55,7 +56,9 @@ module.exports = async (req, res) => {
       desktop,mobile,thumbnail:thumbnail || undefined,alt:typeof alt === 'string' ? alt.trim().slice(0,150) : ''
     })),revision:revision+1};
     const files = [...new Set(payload.slides.flatMap(item => [item.desktop,item.mobile,item.thumbnail]).filter(isUpload))];
-    const checks = await Promise.all(files.map(url => fetch(url,{method:'HEAD'})));
+    const checks = await Promise.all(files.map(url => fetch(url,{method:'HEAD',
+      ...(cmsImage.managed(url,'kv')?{headers:{apikey:key(),Authorization:'Bearer '+token}}:{})
+    })));
     if (checks.some(response => !response.ok)) return send(res, 400, {error:'등록한 사진 파일을 확인할 수 없습니다.'});
     const rows = revision === 0
       ? await query('/rest/v1/key_visual?select=revision','POST',{id:1,...payload},token)

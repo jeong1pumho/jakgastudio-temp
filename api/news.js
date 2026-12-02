@@ -3,7 +3,8 @@ const {query,ready,send,selected}=require('../lib/core');
 const base='/rest/v1/news_posts?select='+selected;
 const ongoingOrder='&order=sort_order.desc,published_at.desc.nullslast,created_at.desc';
 const {loadEnded}=require('../lib/news-order');
-const withCover=item=>({...item,cover:item.images?.[item.cover_index]||item.images?.[0]||''});
+const cmsImage=require('../lib/cms-image');
+const withCover=post=>{const item=cmsImage.news(post);return {...item,cover:item.images[item.cover_index]||item.images[0]||''};};
 async function allOngoing(){
  const items=[];
  for(let offset=0;offset<10000;offset+=200){
@@ -13,6 +14,7 @@ async function allOngoing(){
  return items.map(withCover);
 }
 module.exports=async(req,res)=>{
+ if(req.query?._route==='cms-image')return cmsImage.serve(req,res);
  if(req.query?._route==='book-image')return require('../lib/book-image').serve(req,res);
  if(req.query?._route==='home')return require('../lib/handlers/home')(req,res);
  if(req.query?._route==='books')return require('../lib/handlers/books')(req,res);

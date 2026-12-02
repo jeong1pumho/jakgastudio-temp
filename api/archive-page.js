@@ -12,7 +12,9 @@ function formatDate(s){
  return esc(v.replace(/-/g,'.')+' ('+weekday+')');
 }
 function card(p){
- const cover=safeImage(Array.isArray(p.images)?p.images[p.cover_index]||p.images[0]:'');
+ const {images}=require('../lib/cms-image').news(p);
+ const src=images[p.cover_index]||images[0];
+ const cover=src?.startsWith('/media/cms/')?src:safeImage(src);
  const types=[opNames[p.operator_type],typeNames[p.event_type]].filter(Boolean);
  const badges=types.length?'<div class="tags">'+types.map((t,i)=>'<span'+(i===0?' class="tag-box"':'')+'>'+esc(t)+'</span>').join('')+'</div>':'';
  const date=formatDate(p.event_date_start);

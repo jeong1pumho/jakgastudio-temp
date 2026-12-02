@@ -52,7 +52,7 @@
       const card = document.createElement('li');
       card.className = 'card';
       const img = document.createElement('img');
-      img.className = 'thumb'; img.src = thumbnailPhoto(item); img.alt = '';
+      img.className = 'thumb'; if(window.JAKCmsMedia)window.JAKCmsMedia.show(img,thumbnailPhoto(item));else img.src=thumbnailPhoto(item); img.alt = '';
       img.loading = 'lazy'; img.decoding = 'async';
       const actions = document.createElement('div'); actions.className = 'actions';
       const move = direction => {
@@ -71,7 +71,8 @@
   }
   function showPreview(mode) {
     const mobile = mode==='mobile';
-    $('previewPhoto').src = photo(previewSlide,mobile?'mobile':'desktop');
+    const preview=photo(previewSlide,mobile?'mobile':'desktop');
+    if(window.JAKCmsMedia)window.JAKCmsMedia.show($('previewPhoto'),preview);else $('previewPhoto').src=preview;
     $('previewPhoto').alt = previewSlide.alt || '';
     $('previewFrame').classList.toggle('mobile',mobile);
     $('previewInfo').textContent = {fhd:'Full HD · 1920 × 1080',qhd:'QHD · 2560 × 1440',mobile:'모바일 · 9:16'}[mode]+' 화면 비율 미리보기';
@@ -266,12 +267,12 @@
     if(file.url)return file.url;
     const type=file.blob.type;
     if(!['image/webp','image/png'].includes(type))throw Error('지원하지 않는 출력 형식입니다.');
-    const name=crypto.randomUUID()+(type==='image/webp'?'.webp':'.png');
+    const name='kv-'+crypto.randomUUID()+(type==='image/webp'?'.webp':'.png');
     const base=config.url+'/storage/v1/object/';
-    const response=await fetch(base+'key-visual/'+name,{method:'POST',
+    const response=await fetch(base+'cms-media-private/'+name,{method:'POST',
       headers:{apikey:config.key,Authorization:'Bearer '+await session.token(),'Content-Type':type,'x-upsert':'false'},body:file.blob});
     if(!response.ok)throw Error('사진 업로드에 실패했습니다. (HTTP '+response.status+')');
-    file.url=base+'public/key-visual/'+name;
+    file.url=base+'authenticated/cms-media-private/'+name;
     return file.url;
   }
   async function saveOriginal(original, config) {

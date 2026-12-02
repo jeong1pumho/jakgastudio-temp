@@ -302,6 +302,7 @@ tbody tr:last-child td{border-bottom:0}
   <div class="dialog-actions"><button type="button" class="btn secondary" id="previewClose">닫기</button></div>
 </dialog>
 <script src="/assets/admin-session.js?v=refresh"></script>
+<script src="/assets/cms-media-admin.js"></script>
 <script src="/assets/rich-editor.js"></script>
 <script>
 (function () {
@@ -425,7 +426,7 @@ tbody tr:last-child td{border-bottom:0}
         const info = el('div','post-info');
         const img = Array.isArray(p.images) ? p.images[p.cover_index] || p.images[0] : null;
         if(img) {
-          const pic = el('img','cover');pic.src = img;pic.alt = '대표 사진';pic.loading = 'lazy';
+          const pic = el('img','cover');window.JAKCmsMedia.show(pic,img);pic.alt = '대표 사진';pic.loading = 'lazy';
           info.appendChild(pic);
         } else info.appendChild(el('div','cover empty','사진 없음'));
         const desc = el('div');
@@ -473,7 +474,7 @@ tbody tr:last-child td{border-bottom:0}
     $('photoCount').textContent=imgs.length+' / 20장';
     imgs.forEach((src,i) => {
       const item = el('div','photo-card');
-      const pic = el('img');pic.src=src;pic.alt='등록 사진 '+(i+1);pic.loading='lazy';item.appendChild(pic);
+      const pic = el('img');window.JAKCmsMedia.show(pic,src);pic.alt='등록 사진 '+(i+1);pic.loading='lazy';item.appendChild(pic);
       const tools = el('div','photo-controls');
       const label = el('label');
       const radio = el('input');radio.type='radio';radio.name='cover';radio.checked=(cover===i);
@@ -661,7 +662,7 @@ tbody tr:last-child td{border-bottom:0}
       for(const file of files)optimized.push(await optimizeNewsPhoto(file));
       for(const file of optimized){
         const preview=URL.createObjectURL(file);
-        pendingPhotos.set(preview,{file,name:'posts/tracked-'+crypto.randomUUID()+'.webp'});
+        pendingPhotos.set(preview,{file,name:'news-'+crypto.randomUUID()+'.webp'});
         imgs.push(preview);
       }
       renderPhotos();message('사진 '+files.length+'장 준비 완료');
@@ -676,16 +677,12 @@ tbody tr:last-child td{border-bottom:0}
       const pending=pendingPhotos.get(src);
       if(!pending){result.push(src);continue;}
       if(!pending.uploaded){
-        if(!pending.registered){
-          await api('/api/admin?action=register-news-upload',{method:'POST',body:JSON.stringify({name:pending.name})});
-          pending.registered=true;
-        }
         const base=cfg.url+'/storage/v1/object/';
         const headers={apikey:cfg.key,Authorization:'Bearer '+await sharedSession.token()};
-        const resp=await fetch(base+'news-media/'+pending.name,{method:'POST',headers:{...headers,'Content-Type':pending.file.type,'x-upsert':'false'},body:pending.file});
+        const resp=await fetch(base+'cms-media-private/'+pending.name,{method:'POST',headers:{...headers,'Content-Type':pending.file.type,'x-upsert':'false'},body:pending.file});
         if(!resp.ok){
           if(![400,409].includes(resp.status))throw Error('사진 업로드 실패 (HTTP '+resp.status+')');
-          const existing=await fetch(base+'authenticated/news-media/'+pending.name,{headers,cache:'no-store'});
+          const existing=await fetch(base+'authenticated/cms-media-private/'+pending.name,{headers,cache:'no-store'});
           if(!existing.ok)throw Error('사진 업로드 실패 (HTTP '+resp.status+')');
           const current=new Uint8Array(await existing.arrayBuffer());
           const selected=new Uint8Array(await pending.file.arrayBuffer());
@@ -695,7 +692,7 @@ tbody tr:last-child td{border-bottom:0}
         }
         pending.uploaded=true;
       }
-      result.push(cfg.url+'/storage/v1/object/public/news-media/'+pending.name);
+      result.push(cfg.url+'/storage/v1/object/authenticated/cms-media-private/'+pending.name);
     }
     return result;
   }
