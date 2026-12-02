@@ -35,6 +35,21 @@ module.exports=async(req,res)=>{try{
   return send(res,200,{token,expires_in:data.expires_in,refresh_token:data.refresh_token});
  }
  const token=await admin(req);
+ if(req.method==='POST'&&req.query.action==='register-news-upload'){
+  if(root()!=='https://qrbavxempotptnmflqoq.supabase.co')return send(res,403,{error:'테스트 저장소에서만 등록할 수 있습니다.'});
+  const name=req.body?.name;
+  if(typeof name!=='string'||!/^posts\/tracked-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/.test(name)){
+   return send(res,400,{error:'사진 경로가 올바르지 않습니다.'});
+  }
+  const registered='/rest/v1/test_news_uploads?select=object_name';
+  try{await query(registered,'POST',{object_name:name},token);}
+  catch(error){
+   if(error.status!==409)throw error;
+   const existing=await query(registered+'&object_name=eq.'+encodeURIComponent(name),'GET',undefined,token);
+   if(!existing.length)throw error;
+  }
+  return send(res,200,{registered:true});
+ }
  if(req.method==='GET'&&req.query.action==='media-inventory'){
   if(root()!=='https://qrbavxempotptnmflqoq.supabase.co')return send(res,403,{error:'테스트 저장소에서만 확인할 수 있습니다.'});
   const buckets=await query('/rest/v1/test_media_inventory?select=*&order=bucket_id','GET',undefined,token);
