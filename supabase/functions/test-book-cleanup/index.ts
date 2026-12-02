@@ -1,6 +1,13 @@
 const origin = 'https://qrbavxempotptnmflqoq.supabase.co';
-const publicPath = /^books\/[a-f0-9-]{36}\.(jpg|png|webp)$/;
-const privatePath = /^[a-f0-9-]{36}\.(jpg|png|webp)$/;
+const paths: Record<string, RegExp> = {
+  'book-media': /^books\/[a-f0-9-]{36}\.(jpg|png|webp)$/,
+  'book-originals': /^[a-f0-9-]{36}\.(jpg|png|webp)$/,
+  'news-media': /^posts\/[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp|avif)$/,
+  'space-media': /^photos\/[a-f0-9-]{36}\.(jpg|png|webp|avif)$/,
+  'key-visual': /^[a-f0-9-]{36}\.(png|webp)$/,
+  'key-visual-originals': /^[a-f0-9-]{36}\.(jpg|png|webp|avif)$/,
+};
+const privateBuckets = new Set(['book-originals', 'key-visual-originals']);
 const backupBucket = 'test-book-cleanup-backups';
 
 async function sha256(bytes: ArrayBuffer) {
@@ -63,17 +70,15 @@ Deno.serve(async request => {
     if (!job) {
       const [candidate] = await rpc('claim_test_book_public_backup', {});
       if (!candidate) return Response.json({ status: 'empty' });
-      if (candidate.bucket !== 'book-media' || !publicPath.test(candidate.name)) {
+      if (privateBuckets.has(candidate.bucket) || !paths[candidate.bucket]?.test(candidate.name)) {
         return Response.json({ status: 'invalid_path' }, { status: 500 });
       }
       const copied = await backupFile(candidate, 'finish_test_book_public_backup');
       return Response.json({ status: copied ? 'backed_up' : 'retry' }, { status: copied ? 200 : 503 });
     }
-    const valid = job.bucket === 'book-media' && publicPath.test(job.name) ||
-      job.bucket === 'book-originals' && privatePath.test(job.name);
-    if (!valid) return Response.json({ status: 'invalid_path' }, { status: 500 });
+    if (!paths[job.bucket]?.test(job.name)) return Response.json({ status: 'invalid_path' }, { status: 500 });
     const needsBackup = await rpc('test_book_cleanup_backup_needed', { id: job.id, token: job.token });
-    if (needsBackup !== false && (needsBackup !== true || job.bucket !== 'book-originals' ||
+    if (needsBackup !== false && (needsBackup !== true || !privateBuckets.has(job.bucket) ||
       !await backupFile(job, 'verify_test_book_cleanup_backup'))) {
       return Response.json({ status: 'retry' }, { status: 503 });
     }
