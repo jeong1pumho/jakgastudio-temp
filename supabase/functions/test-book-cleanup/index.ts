@@ -30,7 +30,7 @@ Deno.serve(async request => {
     });
   }
 
-  async function backupOriginal(job: { id: string; bucket: string; name: string; token: string }) {
+  async function backupFile(job: { id: string; bucket: string; name: string; token: string }, verifyRpc: string) {
     const source = await storage(`object/authenticated/${job.bucket}/${job.name}`);
     if (!source.ok) return false;
     const original = await source.arrayBuffer();
@@ -52,7 +52,7 @@ Deno.serve(async request => {
     if (!saved.ok && saved.status !== 400 && saved.status !== 409) return false;
     const restored = await storage(`object/authenticated/${path}`);
     if (!restored.ok || await sha256(await restored.arrayBuffer()) !== hash) return false;
-    return await rpc('verify_test_book_cleanup_backup', { id: job.id, token: job.token, sha256: hash }) === true;
+    return await rpc(verifyRpc, { id: job.id, token: job.token, sha256: hash }) === true;
   }
 
   try {
@@ -60,12 +60,21 @@ Deno.serve(async request => {
       return new Response(null, { status: 401 });
     }
     const [job] = await rpc('claim_test_book_cleanup', {});
-    if (!job) return Response.json({ status: 'empty' });
+    if (!job) {
+      const [candidate] = await rpc('claim_test_book_public_backup', {});
+      if (!candidate) return Response.json({ status: 'empty' });
+      if (candidate.bucket !== 'book-media' || !publicPath.test(candidate.name)) {
+        return Response.json({ status: 'invalid_path' }, { status: 500 });
+      }
+      const copied = await backupFile(candidate, 'finish_test_book_public_backup');
+      return Response.json({ status: copied ? 'backed_up' : 'retry' }, { status: copied ? 200 : 503 });
+    }
     const valid = job.bucket === 'book-media' && publicPath.test(job.name) ||
       job.bucket === 'book-originals' && privatePath.test(job.name);
     if (!valid) return Response.json({ status: 'invalid_path' }, { status: 500 });
     const needsBackup = await rpc('test_book_cleanup_backup_needed', { id: job.id, token: job.token });
-    if (needsBackup !== false && (needsBackup !== true || job.bucket !== 'book-originals' || !await backupOriginal(job))) {
+    if (needsBackup !== false && (needsBackup !== true || job.bucket !== 'book-originals' ||
+      !await backupFile(job, 'verify_test_book_cleanup_backup'))) {
       return Response.json({ status: 'retry' }, { status: 503 });
     }
 
