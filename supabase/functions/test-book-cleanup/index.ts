@@ -1,6 +1,12 @@
 const origin = 'https://qrbavxempotptnmflqoq.supabase.co';
 const publicPath = /^books\/[a-f0-9-]{36}\.(jpg|png|webp)$/;
 const privatePath = /^[a-f0-9-]{36}\.(jpg|png|webp)$/;
+const backupBucket = 'test-book-cleanup-backups';
+
+async function sha256(bytes: ArrayBuffer) {
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
 
 Deno.serve(async request => {
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -18,6 +24,37 @@ Deno.serve(async request => {
     return response.json();
   }
 
+  function storage(path: string, options: RequestInit = {}) {
+    return fetch(`${origin}/storage/v1/${path}`, {
+      ...options, headers: { ...headers, ...options.headers }, signal: AbortSignal.timeout(8000),
+    });
+  }
+
+  async function backupOriginal(job: { id: string; bucket: string; name: string; token: string }) {
+    const source = await storage(`object/authenticated/${job.bucket}/${job.name}`);
+    if (!source.ok) return false;
+    const original = await source.arrayBuffer();
+    const hash = await sha256(original);
+    let bucket = await storage(`bucket/${backupBucket}`);
+    if (bucket.status === 404 || bucket.status === 400) {
+      await storage('bucket', {
+        method: 'POST', body: JSON.stringify({ id: backupBucket, name: backupBucket, public: false }),
+      });
+      bucket = await storage(`bucket/${backupBucket}`);
+    }
+    if (!bucket.ok || (await bucket.json()).public !== false) return false;
+
+    const path = `${backupBucket}/${job.id}/${job.name}`;
+    const saved = await storage(`object/${path}`, {
+      method: 'POST', body: original,
+      headers: { 'Content-Type': source.headers.get('Content-Type') || 'application/octet-stream', 'x-upsert': 'false' },
+    });
+    if (!saved.ok && saved.status !== 400 && saved.status !== 409) return false;
+    const restored = await storage(`object/authenticated/${path}`);
+    if (!restored.ok || await sha256(await restored.arrayBuffer()) !== hash) return false;
+    return await rpc('verify_test_book_cleanup_backup', { id: job.id, token: job.token, sha256: hash }) === true;
+  }
+
   try {
     if (await rpc('check_test_book_cleanup_secret', { provided: secret }) !== true) {
       return new Response(null, { status: 401 });
@@ -27,6 +64,10 @@ Deno.serve(async request => {
     const valid = job.bucket === 'book-media' && publicPath.test(job.name) ||
       job.bucket === 'book-originals' && privatePath.test(job.name);
     if (!valid) return Response.json({ status: 'invalid_path' }, { status: 500 });
+    const needsBackup = await rpc('test_book_cleanup_backup_needed', { id: job.id, token: job.token });
+    if (needsBackup !== false && (needsBackup !== true || job.bucket !== 'book-originals' || !await backupOriginal(job))) {
+      return Response.json({ status: 'retry' }, { status: 503 });
+    }
 
     await fetch(`${origin}/storage/v1/object/${job.bucket}`, {
       method: 'DELETE', headers, body: JSON.stringify({ prefixes: [job.name] }),
