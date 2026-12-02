@@ -35,6 +35,11 @@ module.exports=async(req,res)=>{try{
   return send(res,200,{token,expires_in:data.expires_in,refresh_token:data.refresh_token});
  }
  const token=await admin(req);
+ if(req.method==='GET'&&req.query.action==='media-inventory'){
+  if(root()!=='https://qrbavxempotptnmflqoq.supabase.co')return send(res,403,{error:'테스트 저장소에서만 확인할 수 있습니다.'});
+  const buckets=await query('/rest/v1/test_media_inventory?select=*&order=bucket_id','GET',undefined,token);
+  return send(res,200,{buckets});
+ }
  if(req.method==='GET'){
   const items=[];
   for(let offset=0;offset<10000;offset+=200){

@@ -136,6 +136,12 @@ tbody tr:last-child td{border-bottom:0}
     </div>
     <div id="listArea" class="list-wrap"></div>
     <div class="counter" id="counter">게시물 조회 중</div>
+    <details id="mediaInventory">
+      <summary>사진 저장소 점검</summary>
+      <p class="note">후보 수는 CMS 기준입니다. 공유 링크와 보관 원본 확인이 필요합니다.</p>
+      <p class="note" id="mediaInventoryStatus" role="status"></p>
+      <ul id="mediaInventoryBuckets"></ul>
+    </details>
   </div>
 </section>
 
@@ -563,14 +569,36 @@ tbody tr:last-child td{border-bottom:0}
     }catch(e){message('삭제 실패: '+e.message,true);}
   }
   $('search').addEventListener('input',filterList);
+  $('mediaInventory').addEventListener('toggle',async()=>{
+    if(!$('mediaInventory').open)return;
+    const status=$('mediaInventoryStatus');
+    const list=$('mediaInventoryBuckets');
+    list.replaceChildren();status.textContent='점검 결과 조회 중…';
+    try{
+      const {buckets}=await api('/api/admin?action=media-inventory');
+      if(!buckets.length){status.textContent='첫 점검 결과를 기다리고 있습니다.';return;}
+      const scannedAt=new Date(buckets[0].scanned_at);
+      status.textContent='최근 점검 '+scannedAt.toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' (한국 시간)';
+      for(const bucket of buckets){
+        const row=document.createElement('li');
+        row.textContent=bucket.bucket_id+' · '+bucket.objects+'개 · '+(bucket.bytes/1e6).toFixed(1)+'MB · 정리 후보 '+bucket.unreferenced_candidates+'개';
+        list.appendChild(row);
+      }
+    }catch(error){status.textContent='점검 결과를 불러오지 못했습니다. '+error.message;}
+  });
   $('filter').addEventListener('change',filterList);
   $('filterType').addEventListener('change',filterList);
   $('filterOperator').addEventListener('change',filterList);
   $('newBtn').addEventListener('click',newPost);
-  $('backBtn').addEventListener('click',() => {message('');show('listView');});
-  $('cancelBtn').addEventListener('click',() => {message('');show('listView');});
+  function cancelEdit(){
+    if(saving||drop.dataset.busy==='1')return;
+    resetForm();message('');show('listView');
+  }
+  $('backBtn').addEventListener('click',cancelEdit);
+  $('cancelBtn').addEventListener('click',cancelEdit);
   $('logout').addEventListener('click',() => {
-    token='';sharedSession?.clear();posts=[];imgs=[];cover=0;
+    if(saving||drop.dataset.busy==='1')return;
+    token='';sharedSession?.clear();posts=[];resetForm();
     $('password').value='';$('listArea').replaceChildren();
     message('로그아웃했습니다.');show('loginView');
   });
