@@ -305,6 +305,7 @@ tbody tr:last-child td{border-bottom:0}
   const sharedSession=window.JAKAdminSession;
   let posts = [];
   let imgs = [];
+  const pendingPhotos=new Map();
   let cover = 0;
   let saving = false;
   const statusNames = { ongoing:'진행 중', ended:'종료' };
@@ -474,11 +475,17 @@ tbody tr:last-child td{border-bottom:0}
       label.append(radio,document.createTextNode('대표사진'));tools.appendChild(label);
       addButton(tools,'←',() => movePhoto(i,i-1),i===0);
       addButton(tools,'→',() => movePhoto(i,i+1),i===imgs.length-1);
-      addButton(tools,'제외',() => {imgs.splice(i,1);cover = Math.min(cover>=i&&cover>0?cover-1:cover,Math.max(0,imgs.length-1));renderPhotos();});
+      addButton(tools,'제외',() => {
+        if(saving)return;
+        if(pendingPhotos.delete(src))URL.revokeObjectURL(src);
+        imgs.splice(i,1);cover=Math.min(cover>=i&&cover>0?cover-1:cover,Math.max(0,imgs.length-1));renderPhotos();
+      });
       item.appendChild(tools);root.appendChild(item);
     });
   }
   function resetForm() {
+    for(const preview of pendingPhotos.keys())URL.revokeObjectURL(preview);
+    pendingPhotos.clear();
     $('editForm').reset();
     richEditor.setContent('', false);
     $('postId').value = '';
@@ -593,31 +600,75 @@ tbody tr:last-child td{border-bottom:0}
   drop.addEventListener('drop',e=>{if(e.dataTransfer?.files?.length)uploadPhotos(Array.from(e.dataTransfer.files));});
   // Image chooser and drop zone share exactly the same validation and upload routine.
   $('files').addEventListener('change',e=>{const files=Array.from(e.target.files||[]);e.target.value='';uploadPhotos(files);});
+  async function optimizeNewsPhoto(file){
+    const bitmap=await createImageBitmap(file,{imageOrientation:'from-image'});
+    const canvas=document.createElement('canvas');
+    try{
+      const scale=Math.min(1,1920/Math.max(bitmap.width,bitmap.height));
+      canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+      canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+      const context=canvas.getContext('2d');
+      context.imageSmoothingQuality='high';
+      context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      const output=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',0.86));
+      if(output?.type!=='image/webp'||output.size>10*1024*1024){
+        throw Error('사진을 WebP로 변환할 수 없습니다.');
+      }
+      return output;
+    }finally{
+      bitmap.close();
+      canvas.width=canvas.height=0;
+    }
+  }
   async function uploadPhotos(files){
-    if(!files.length)return;
+    if(!files.length||saving)return;
     if(imgs.length+files.length>20)return message('사진은 최대 20장까지 등록할 수 있습니다.',true);
     const types=['image/jpeg','image/png','image/webp','image/avif'];
     if(files.some(f=>!types.includes(f.type)||f.size>10*1024*1024))return message('JPG·PNG·WEBP·AVIF만 가능하며 파일당 10MB 이하로 등록해 주세요.',true);
-    if(drop.dataset.busy==='1')return message('기존 사진 업로드가 끝나면 추가해 주세요.',true);
+    if(drop.dataset.busy==='1')return message('기존 사진 변환이 끝나면 추가해 주세요.',true);
     drop.dataset.busy='1';drop.classList.add('uploading');
-    message('사진 '+files.length+'장 업로드 중…');
+    message('사진 '+files.length+'장 변환 중…');
     try{
-      const cfg=await api('/api/admin?action=config');
-      if(!cfg.configured)throw Error('이미지 저장소 연결 정보가 없습니다.');
-      for(const file of files){
-        const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/avif':'avif'}[file.type];
-        const name='posts/'+Date.now()+'-'+crypto.randomUUID()+'.'+ext;
-        const url=cfg.url+'/storage/v1/object/news-media/'+name;
-        const resp=await fetch(url,{method:'POST',headers:{apikey:cfg.key,Authorization:'Bearer '+await sharedSession.token(),'Content-Type':file.type,'x-upsert':'false'},body:file});
-        if(!resp.ok)throw Error('사진 업로드 실패 (HTTP '+resp.status+')');
-        imgs.push(cfg.url+'/storage/v1/object/public/news-media/'+name);
-        renderPhotos();
+      const optimized=[];
+      for(const file of files)optimized.push(await optimizeNewsPhoto(file));
+      for(const file of optimized){
+        const preview=URL.createObjectURL(file);
+        pendingPhotos.set(preview,{file,name:'posts/'+Date.now()+'-'+crypto.randomUUID()+'.webp'});
+        imgs.push(preview);
       }
-      message('사진 '+files.length+'장 등록 완료');
-    }catch(e){message('업로드 오류: '+e.message,true);}finally{drop.dataset.busy='0';drop.classList.remove('uploading');}
+      renderPhotos();message('사진 '+files.length+'장 준비 완료');
+    }catch(e){message('사진 변환 오류: '+e.message,true);}finally{drop.dataset.busy='0';drop.classList.remove('uploading');}
+  }
+  async function uploadPendingPhotos(images){
+    if(!images.some(src=>pendingPhotos.has(src)))return images;
+    const cfg=await api('/api/admin?action=config');
+    if(cfg.url!=='https://qrbavxempotptnmflqoq.supabase.co')throw Error('테스트 이미지 저장소 설정을 확인해 주세요.');
+    const result=[];
+    for(const src of images){
+      const pending=pendingPhotos.get(src);
+      if(!pending){result.push(src);continue;}
+      if(!pending.uploaded){
+        const base=cfg.url+'/storage/v1/object/';
+        const headers={apikey:cfg.key,Authorization:'Bearer '+await sharedSession.token()};
+        const resp=await fetch(base+'news-media/'+pending.name,{method:'POST',headers:{...headers,'Content-Type':pending.file.type,'x-upsert':'false'},body:pending.file});
+        if(!resp.ok){
+          if(![400,409].includes(resp.status))throw Error('사진 업로드 실패 (HTTP '+resp.status+')');
+          const existing=await fetch(base+'authenticated/news-media/'+pending.name,{headers,cache:'no-store'});
+          if(!existing.ok)throw Error('사진 업로드 실패 (HTTP '+resp.status+')');
+          const current=new Uint8Array(await existing.arrayBuffer());
+          const selected=new Uint8Array(await pending.file.arrayBuffer());
+          if(current.length!==selected.length||!current.every((byte,index)=>byte===selected[index])){
+            throw Error('기존 파일과 내용이 달라 사진을 저장할 수 없습니다.');
+          }
+        }
+        pending.uploaded=true;
+      }
+      result.push(cfg.url+'/storage/v1/object/public/news-media/'+pending.name);
+    }
+    return result;
   }
   $('editForm').addEventListener('submit', async e => {
-    e.preventDefault();if(saving)return;
+    e.preventDefault();if(saving||drop.dataset.busy==='1')return;
     const id=$('postId').value;
     const mode=$('dateMode').value;
     const start=mode==='none'?null:$('eventDateStart').value;
@@ -631,6 +682,7 @@ tbody tr:last-child td{border-bottom:0}
     const payload={id,price_krw:price,title:$('title').value.trim(),slug:$('slug').value.trim(),content:$('content').innerHTML,images:imgs.slice(),cover_index:cover,status:$('status').value,sort_order:Number($('sort').value)||0,date_mode:mode,event_date_start:start,event_date_end:end,event_type:$('eventType').value,operator_type:$('operatorType').value,external_organizer:$('externalOrganizer').value.trim()};
     saving=true;$('saveBtn').disabled=true;message('게시물을 저장하는 중…');
     try {
+      payload.images=await uploadPendingPhotos(payload.images);
       await api('/api/admin',{method:id?'PATCH':'POST',body:JSON.stringify(payload)});
       resetForm();show('listView');await loadPosts();
       message(id?'수정 내용을 저장했습니다.':'새 모임·행사를 등록했습니다.');

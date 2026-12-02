@@ -41,20 +41,7 @@ module.exports=async(req,res)=>{
    return send(res,200,{images:rows[0].images,version:rows[0].version,updated_at:rows[0].updated_at});
   }
   if(req.method==='POST'&&req.body?.action==='cleanup'){
-   const urls=req.body?.urls;
-   if(!Array.isArray(urls)||urls.length>MAX_PHOTOS)return send(res,400,{error:'정리 대상이 올바르지 않습니다.'});
-   const paths=urls.map(storedPath);
-   if(paths.some(x=>!x))return send(res,400,{error:'업로드한 공간 사진만 정리할 수 있습니다.'});
-   const current=await query('/rest/v1/space_gallery?select=images&id=eq.1&limit=1','GET',undefined,token);
-   const published=new Set(current[0]?.images?.map(x=>x.src)||[]);
-   if(urls.some(url=>published.has(url)))return send(res,409,{error:'현재 게시 중인 사진은 삭제할 수 없습니다.'});
-   if(!paths.length)return send(res,200,{ok:true,removed:0});
-   const response=await fetch(root()+'/storage/v1/object/space-media',{
-    method:'DELETE',headers:{apikey:key(),Authorization:'Bearer '+token,'Content-Type':'application/json'},
-    body:JSON.stringify({prefixes:[...new Set(paths)]})
-   });
-   if(!response.ok)return send(res,502,{error:'저장소 파일 정리 실패 ('+response.status+')'});
-   return send(res,200,{ok:true,removed:paths.length});
+   return send(res,409,{error:'사진 공유 여부를 확인할 수 있어야 저장소 파일을 정리할 수 있습니다.'});
   }
   return send(res,405,{error:'허용되지 않은 요청입니다.'});
  }catch(e){return send(res,e.status||500,{error:e.status>=500?'공간 사진 처리 중 서버 오류가 발생했습니다.':e.message});}
