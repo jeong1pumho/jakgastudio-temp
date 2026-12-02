@@ -35,6 +35,19 @@ module.exports=async(req,res)=>{try{
   return send(res,200,{token,expires_in:data.expires_in,refresh_token:data.refresh_token});
  }
  const token=await admin(req);
+ if(req.method==='POST'&&req.query.action==='cleanup-news-upload'){
+  if(root()!=='https://qrbavxempotptnmflqoq.supabase.co'||process.env.TEST_NEWS_CLEANUP_ENABLED!=='true'){
+   return send(res,403,{error:'테스트 사진 정리가 활성화되지 않았습니다.'});
+  }
+  const [job]=await query('/rest/v1/rpc/claim_test_news_upload_cleanup','POST',{},token);
+  if(!job)return send(res,200,{status:'empty'});
+  await fetch(root()+'/storage/v1/object/news-media',{
+   method:'DELETE',headers:{apikey:key(),Authorization:'Bearer '+token,'Content-Type':'application/json'},
+   body:JSON.stringify({prefixes:[job.name]}),signal:AbortSignal.timeout(20000)
+  }).catch(()=>null);
+  const cleared=await query('/rest/v1/rpc/finish_test_news_upload_cleanup','POST',job,token);
+  return send(res,cleared?200:503,{status:cleared?'cleared':'retry'});
+ }
  if(req.method==='POST'&&req.query.action==='register-news-upload'){
   if(root()!=='https://qrbavxempotptnmflqoq.supabase.co')return send(res,403,{error:'테스트 저장소에서만 등록할 수 있습니다.'});
   const name=req.body?.name;
