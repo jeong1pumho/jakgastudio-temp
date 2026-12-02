@@ -13,6 +13,7 @@ async function allOngoing(){
  return items.map(withCover);
 }
 module.exports=async(req,res)=>{
+ if(req.query?._route==='book-image')return require('../lib/book-image').serve(req,res);
  if(req.query?._route==='home')return require('../lib/handlers/home')(req,res);
  if(req.query?._route==='books')return require('../lib/handlers/books')(req,res);
  try{

@@ -2,6 +2,10 @@
   "version": 2,
   "rewrites": [
     {
+      "source": "/media/books/:id/:slot",
+      "destination": "/api/news?_route=book-image&id=:id&slot=:slot"
+    },
+    {
       "source": "/api/cron-clarity",
       "destination": "/api/admin?action=clarity-collect"
     },
