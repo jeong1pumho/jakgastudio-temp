@@ -1310,8 +1310,9 @@ strong,b{font-weight:700}
     if(request!==selection)return;
     loading.hidden=true;
     locked=true;
-    index=next;translate(true);
-    if(reduced.matches){finish();}
+    const animate=Math.abs(next-index)===1&&!reduced.matches;
+    index=next;translate(animate);
+    if(!animate)finish();
   }
   function finish(){
     if(index===0)index=total;
