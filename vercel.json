@@ -113,7 +113,7 @@
   ],
   "functions": {
     "api/news.js": {
-      "includeFiles": "lib/*.html"
+      "includeFiles": "{lib/*.html,assets/space-refresh-20261104-*.webp}"
     }
   },
   "redirects": [
