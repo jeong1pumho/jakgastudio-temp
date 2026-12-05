@@ -1235,7 +1235,10 @@ strong,b{font-weight:700}
     const slide=slides[position];
     const picture=slide.querySelector('picture');
     const image=slide.querySelector('img');
-    if(!image.dataset.src)return image;
+    if(!image.dataset.src){
+      if(priority!=='low')image.fetchPriority=priority;
+      return;
+    }
     image.fetchPriority=priority;
     image.loading='eager';
     const source=picture?.querySelector('source');
@@ -1245,18 +1248,16 @@ strong,b{font-weight:700}
     }
     image.src=image.dataset.src;
     delete image.dataset.src;
-    return image;
   }
-  function prepareNext(){
-    if(total>1)loadSlide(index===total?1:index+1);
+  function prepareNeighbors(){
+    if(total<2)return;
+    loadSlide(index-1);
+    loadSlide(index+1);
   }
-  async function go(next){
+  function go(next){
     if(total<2||locked||next===index)return;
     locked=true;
-    const image=loadSlide(next,'auto');
-    if(!image.complete||!image.naturalWidth){
-      try{await image.decode();}catch{locked=false;return;}
-    }
+    loadSlide(next,'high');
     if(next===0)loadSlide(total);
     if(next===total+1)loadSlide(1);
     index=next;translate(true);
@@ -1265,7 +1266,7 @@ strong,b{font-weight:700}
   function finish(){
     if(index===0)index=total;
     if(index===total+1)index=1;
-    translate(false);locked=false;prepareNext();
+    translate(false);locked=false;prepareNeighbors();
   }
   track.addEventListener('transitionend',e=>{
     if(e.target===track&&e.propertyName==='transform')finish();
@@ -1292,7 +1293,7 @@ strong,b{font-weight:700}
   if('ResizeObserver'in window)new ResizeObserver(()=>translate(false)).observe(viewport);
   translate(false);
   const first=slides[1].querySelector('img');
-  const afterFirst=()=>requestAnimationFrame(()=>requestAnimationFrame(prepareNext));
+  const afterFirst=()=>requestAnimationFrame(()=>requestAnimationFrame(prepareNeighbors));
   if(first.complete)afterFirst();
   else{
     first.addEventListener('load',afterFirst,{once:true});
