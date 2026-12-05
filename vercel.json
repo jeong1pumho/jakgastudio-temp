@@ -112,6 +112,9 @@
     }
   ],
   "functions": {
+    "api/key-visual.js": {
+      "includeFiles": "assets/{kv-20261109-*,kv-fast-*}.webp"
+    },
     "api/news.js": {
       "includeFiles": "{lib/*.html,assets/space-refresh-20261104-*.webp}"
     }

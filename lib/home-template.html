@@ -991,6 +991,8 @@ strong,b{font-weight:700}
   pointer-events:none;user-select:none;-webkit-user-drag:none;
 }
 #kv-hero .kv-slide{background-position:center;background-repeat:no-repeat;background-size:contain}
+#kv-hero .kv-inline-first{background-image:var(--kv-inline-desktop,none)}
+@media(max-width:700px) and (orientation:portrait){#kv-hero .kv-inline-first{background-image:var(--kv-inline-mobile,none)}}
 #kv-hero .kv-slide.has-preview img{color:transparent}
 #kv-hero .kv-loading{position:absolute;z-index:7;top:1rem;right:1rem;padding:.4rem .7rem;border-radius:.25rem;background:rgba(24,22,19,.85);color:#fff;font-size:.875rem;pointer-events:none}
 #kv-hero .kv-carousel-scrim {

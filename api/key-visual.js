@@ -14,14 +14,15 @@ module.exports = async (req, res) => {
       if (!row) return send(res, 200, {slides:initial,revision:0});
       // Legacy PNGs already have lightweight Vercel WebP variants for admin previews.
       // The preview property is transient and never persisted to published data.
-      const slides = token ? row.slides.map((item,i)=>({
+      const published=row.slides.map(({inlinePreview,...slide})=>slide);
+      const slides = token ? published.map((item,i)=>({
         ...item,
         original:row.originals[i] || undefined,
         preview:{
           desktop:optimized[item.desktop]?.desktop || item.desktop,
           mobile:optimized[item.mobile]?.mobile || item.mobile
         }
-      })) : cmsImage.slides(row.slides);
+      })) : cmsImage.slides(published);
       return send(res, 200, {slides,revision:row.revision});
     }
     if (req.method !== 'PUT') return send(res, 405, {error:'지원하지 않는 요청입니다.'});
@@ -60,6 +61,7 @@ module.exports = async (req, res) => {
       ...(cmsImage.managed(url,'kv')?{headers:{apikey:key(),Authorization:'Bearer '+token}}:{})
     })));
     if (checks.some(response => !response.ok)) return send(res, 400, {error:'등록한 사진 파일을 확인할 수 없습니다.'});
+    payload.slides[0].inlinePreview=await require('../lib/key-visual-inline').generate(payload.slides[0],token);
     const rows = revision === 0
       ? await query('/rest/v1/key_visual?select=revision','POST',{id:1,...payload},token)
       : await query(endpoint+'&revision=eq.'+revision+'&select=revision','PATCH',payload,token);
