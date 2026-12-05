@@ -990,6 +990,9 @@ strong,b{font-weight:700}
   width:100%;height:100%;display:block;object-fit:cover;object-position:center center;
   pointer-events:none;user-select:none;-webkit-user-drag:none;
 }
+#kv-hero .kv-slide{background-position:center;background-repeat:no-repeat;background-size:contain}
+#kv-hero .kv-slide.has-preview img{color:transparent}
+#kv-hero .kv-loading{position:absolute;z-index:7;top:1rem;right:1rem;padding:.4rem .7rem;border-radius:.25rem;background:rgba(24,22,19,.85);color:#fff;font-size:.875rem;pointer-events:none}
 #kv-hero .kv-carousel-scrim {
   position:absolute;left:calc(5vw + 11px);top:9svh;width:calc(90vw - 22px);height:80svh;z-index:2;
   pointer-events:none;border-radius:9px;
@@ -1204,6 +1207,7 @@ strong,b{font-weight:700}
     <button type="button" class="kv-dot" data-slide="7" aria-label="7번 사진 보기" aria-current="false"></button>
   </div>
   <span class="sr-only" id="kv-carousel-status" aria-live="polite">사진 1 / 7</span>
+  <span class="kv-loading" role="status" hidden></span>
 </section>
 <script id="hero-six-carousel-behavior">
 (()=>{
@@ -1218,7 +1222,11 @@ strong,b{font-weight:700}
   const total=buttons.length;
   [prev,next,dots].forEach(el=>{el.hidden=total===1;if(total===1)el.style.display='none';});
   const status=hero.querySelector('#kv-carousel-status');
+  const loading=hero.querySelector('.kv-loading');
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
+  const mobile=window.matchMedia('(max-width:700px) and (orientation:portrait)');
+  const previews=new Map();
+  let selection=0;
   let index=1,locked=false,startX=null;
   function translate(animate=true){
     const slide=track.querySelector('.kv-slide');
@@ -1237,7 +1245,7 @@ strong,b{font-weight:700}
     const image=slide.querySelector('img');
     if(!image.dataset.src){
       if(priority!=='low')image.fetchPriority=priority;
-      return;
+      return image;
     }
     image.fetchPriority=priority;
     image.loading='eager';
@@ -1248,18 +1256,60 @@ strong,b{font-weight:700}
     }
     image.src=image.dataset.src;
     delete image.dataset.src;
+    return image;
+  }
+  function previewSlide(position){
+    const slide=slides[position];
+    const url=mobile.matches?slide.dataset.previewMobile:slide.dataset.previewDesktop;
+    if(!url)return Promise.reject();
+    if(!previews.has(url)){
+      const ready=fetch(url,{priority:'low'}).then(async response=>{
+        if(!response.ok)throw Error('Preview unavailable');
+        const local=URL.createObjectURL(await response.blob());
+        const image=new Image();
+        image.src=local;
+        try{await image.decode();return local;}
+        catch(error){URL.revokeObjectURL(local);throw error;}
+      });
+      ready.catch(()=>previews.delete(url));
+      previews.set(url,ready);
+    }
+    return previews.get(url).then(local=>{
+      const full=slide.querySelector('img');
+      if(full.complete&&full.naturalWidth)return;
+      slide.style.backgroundImage='url('+JSON.stringify(local)+')';
+      slide.classList.add('has-preview');
+    });
   }
   function prepareNeighbors(){
     if(total<2)return;
-    loadSlide(index-1);
-    loadSlide(index+1);
+    for(const position of [index-1,index+1]){
+      previewSlide(position).catch(()=>{}).then(()=>loadSlide(position));
+    }
   }
-  function go(next){
-    if(total<2||locked||next===index)return;
+  async function go(next){
+    if(total<2||locked)return;
+    const request=++selection;
+    loading.hidden=true;
+    if(next===index)return;
+    const positions=next===0?[0,total]:next===total+1?[total+1,1]:[next];
+    const full=positions.map(position=>loadSlide(position,'high'));
+    if(!full.every(image=>image.complete&&image.naturalWidth)){
+      loading.textContent='사진 불러오는 중…';loading.hidden=false;
+      let timeout;
+      try{
+        await Promise.race([
+          Promise.any([Promise.all(full.map(image=>image.decode())),Promise.all(positions.map(previewSlide))]),
+          new Promise((_,reject)=>{timeout=setTimeout(reject,9000);})
+        ]);
+      }catch{
+        if(request===selection)loading.textContent='사진을 불러오지 못했습니다';
+        return;
+      }finally{clearTimeout(timeout);}
+    }
+    if(request!==selection)return;
+    loading.hidden=true;
     locked=true;
-    loadSlide(next,'high');
-    if(next===0)loadSlide(total);
-    if(next===total+1)loadSlide(1);
     index=next;translate(true);
     if(reduced.matches){finish();}
   }
@@ -1289,8 +1339,9 @@ strong,b{font-weight:700}
     if(e.key==='ArrowLeft'){e.preventDefault();go(index-1);}
     if(e.key==='ArrowRight'){e.preventDefault();go(index+1);}
   });
-  window.addEventListener('resize',()=>translate(false));
-  if('ResizeObserver'in window)new ResizeObserver(()=>translate(false)).observe(viewport);
+  const resize=()=>locked?finish():translate(false);
+  window.addEventListener('resize',resize);
+  if('ResizeObserver'in window)new ResizeObserver(resize).observe(viewport);
   translate(false);
   const first=slides[1].querySelector('img');
   const afterFirst=()=>requestAnimationFrame(()=>requestAnimationFrame(prepareNeighbors));
