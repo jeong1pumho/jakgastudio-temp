@@ -991,9 +991,7 @@ strong,b{font-weight:700}
   pointer-events:none;user-select:none;-webkit-user-drag:none;
 }
 #kv-hero .kv-slide{background-position:center;background-repeat:no-repeat;background-size:contain}
-#kv-hero .kv-inline-first{background-image:var(--kv-inline-desktop,none)}
-@media(max-width:700px) and (orientation:portrait){#kv-hero .kv-inline-first{background-image:var(--kv-inline-mobile,none)}}
-#kv-hero .kv-slide.has-preview img{color:transparent}
+
 #kv-hero .kv-loading{position:absolute;z-index:7;top:1rem;right:1rem;padding:.4rem .7rem;border-radius:.25rem;background:rgba(24,22,19,.85);color:#fff;font-size:.875rem;pointer-events:none}
 #kv-hero .kv-carousel-scrim {
   position:absolute;left:calc(5vw + 11px);top:9svh;width:calc(90vw - 22px);height:80svh;z-index:2;
@@ -1226,8 +1224,6 @@ strong,b{font-weight:700}
   const status=hero.querySelector('#kv-carousel-status');
   const loading=hero.querySelector('.kv-loading');
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
-  const mobile=window.matchMedia('(max-width:700px) and (orientation:portrait)');
-  const previews=new Map();
   let selection=0;
   let index=1,locked=false,startX=null;
   function translate(animate=true){
@@ -1260,34 +1256,9 @@ strong,b{font-weight:700}
     delete image.dataset.src;
     return image;
   }
-  function previewSlide(position){
-    const slide=slides[position];
-    const url=mobile.matches?slide.dataset.previewMobile:slide.dataset.previewDesktop;
-    if(!url)return Promise.reject();
-    if(!previews.has(url)){
-      const ready=fetch(url,{priority:'low'}).then(async response=>{
-        if(!response.ok)throw Error('Preview unavailable');
-        const local=URL.createObjectURL(await response.blob());
-        const image=new Image();
-        image.src=local;
-        try{await image.decode();return local;}
-        catch(error){URL.revokeObjectURL(local);throw error;}
-      });
-      ready.catch(()=>previews.delete(url));
-      previews.set(url,ready);
-    }
-    return previews.get(url).then(local=>{
-      const full=slide.querySelector('img');
-      if(full.complete&&full.naturalWidth)return;
-      slide.style.backgroundImage='url('+JSON.stringify(local)+')';
-      slide.classList.add('has-preview');
-    });
-  }
   function prepareNeighbors(){
     if(total<2)return;
-    for(const position of [index-1,index+1]){
-      previewSlide(position).catch(()=>{}).then(()=>loadSlide(position));
-    }
+    for(const position of [index-1,index+1])loadSlide(position);
   }
   async function go(next){
     if(total<2||locked)return;
@@ -1301,7 +1272,7 @@ strong,b{font-weight:700}
       let timeout;
       try{
         await Promise.race([
-          Promise.any([Promise.all(full.map(image=>image.decode())),Promise.all(positions.map(previewSlide))]),
+          Promise.all(full.map(image=>image.decode())),
           new Promise((_,reject)=>{timeout=setTimeout(reject,9000);})
         ]);
       }catch{
@@ -1348,11 +1319,7 @@ strong,b{font-weight:700}
   translate(false);
   const first=slides[1].querySelector('img');
   const afterFirst=()=>requestAnimationFrame(()=>requestAnimationFrame(prepareNeighbors));
-  if(first.complete)afterFirst();
-  else{
-    first.addEventListener('load',afterFirst,{once:true});
-    first.addEventListener('error',afterFirst,{once:true});
-  }
+  first.decode().then(afterFirst,afterFirst);
 
 })();
 </script>

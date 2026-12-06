@@ -61,7 +61,6 @@ module.exports = async (req, res) => {
       ...(cmsImage.managed(url,'kv')?{headers:{apikey:key(),Authorization:'Bearer '+token}}:{})
     })));
     if (checks.some(response => !response.ok)) return send(res, 400, {error:'등록한 사진 파일을 확인할 수 없습니다.'});
-    payload.slides[0].inlinePreview=await require('../lib/key-visual-inline').generate(payload.slides[0],token);
     const rows = revision === 0
       ? await query('/rest/v1/key_visual?select=revision','POST',{id:1,...payload},token)
       : await query(endpoint+'&revision=eq.'+revision+'&select=revision','PATCH',payload,token);

@@ -14,8 +14,8 @@
   // Preserve originals/crop coordinates; optimize only published derivatives.
   // Byte budgets are quality targets, not mandatory dimension reductions.
   const outputProfiles = {
-    desktop: {maxWidth:2560,maxBytes:850*1024,qualities:[.84,.80,.76,.72,.68]},
-    mobile: {maxWidth:1080,maxBytes:550*1024,qualities:[.84,.80,.76,.72,.68]},
+    desktop: {maxWidth:1920,maxBytes:300*1024,qualities:[.84,.80,.76,.72,.68]},
+    mobile: {maxWidth:1080,maxBytes:180*1024,qualities:[.84,.80,.76,.72,.68]},
     thumbnail: {maxWidth:360,maxBytes:50*1024,qualities:[.72,.64,.56,.50]}
   };
   const ranges = ['cropX','cropY','cropSize'].map($);

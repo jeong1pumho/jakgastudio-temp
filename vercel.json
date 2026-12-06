@@ -125,5 +125,6 @@
       "destination": "/",
       "permanent": true
     }
-  ]
+  ],
+  "buildCommand": "node scripts/build-key-visual.cjs"
 }
