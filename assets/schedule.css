@@ -113,3 +113,11 @@
 #schedule.calendar-page-schedule .sc-entry.meeting .sc-kind,
 #schedule.calendar-page-schedule .sc-entry.rental .sc-kind,
 #schedule.calendar-page-schedule .sc-entry.custom .sc-kind{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow:hidden;text-overflow:ellipsis;overflow-wrap:anywhere;word-break:keep-all;line-height:1.35}
+
+#schedule .sc-dot.exhibition{background:#9573bb}
+#schedule .sc-detail.exhibition{border-left:4px solid #9573bb}
+#schedule .ex-band,#schedule .ex-space{display:block;height:22px;flex:none}
+#schedule .ex-band{position:relative;margin:0 -8px;background:#e8dcf3;color:#4a325c}
+#schedule .ex-band.ex-first{margin-left:0;border-radius:5px 0 0 5px}
+#schedule .ex-band.ex-last{margin-right:0;border-top-right-radius:5px;border-bottom-right-radius:5px}
+#schedule .ex-caption{position:absolute;z-index:1;inset:0 auto auto 0;width:calc(var(--days)*100%);box-sizing:border-box;padding:2px 6px;font:600 12px/18px sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}

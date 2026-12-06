@@ -3,7 +3,7 @@ const {admin,query,send}=require('../lib/core');
 const {holidaysForYear,MIN_YEAR,MAX_YEAR}=require('../lib/holidays');
 const {cleanHtml}=require('../lib/rich');
 const {notify}=require('../lib/indexnow');
-const columns='id,event_date,category,category_label,title,start_time,end_time,created_at,updated_at';
+const columns='id,event_date,event_end_date,category,category_label,title,start_time,end_time,created_at,updated_at';
 const embed=columns+',schedule_event_memos(memo),calendar_event_news(news_post_id)';
 const normalize=items=>items.map(({schedule_event_memos:note,calendar_event_news:links,...item})=>{
  const linked=Array.isArray(links)?links[0]:links;
@@ -27,10 +27,20 @@ module.exports=async(req,res)=>{
  try{
   const token=await admin(req);
   if(req.method==='GET'){
+   if(req.query?.preview_end){
+    const start=req.query.preview_start,end=req.query.preview_end;
+    if(!validDate(start)||!validDate(end)||end<start||start<'2026-10-22'||end>'2100-12-31')return send(res,400,{error:'전시 기간을 확인해 주세요.'});
+    const closures=await query('/rest/v1/schedule_events?select=event_date&category=eq.closure&event_date=gte.'+start+'&event_date=lte.'+end,'GET',undefined,token);
+    const dates=new Set(closures.map(row=>row.event_date));
+    for(let year=Number(start.slice(0,4));year<=Number(end.slice(0,4));year++){
+      if(year>=MIN_YEAR&&year<=MAX_YEAR)for(const day of Object.keys(holidaysForYear(year)))dates.add(day);
+    }
+    return send(res,200,{excluded:[...dates].filter(day=>day>=start&&day<=end).sort()});
+   }
    const range=monthRange(req.query?.month);
    if(!range)return send(res,400,{error:'월을 YYYY-MM 형식으로 선택해 주세요.'});
    const items=await query('/rest/v1/schedule_events?select='+embed+
-     '&event_date=gte.'+range.start+'&event_date=lt.'+range.end+
+     '&event_date=lt.'+range.end+'&or=(event_date.gte.'+range.start+',event_end_date.gte.'+range.start+')'+
      '&order=event_date.asc,start_time.asc&limit=500','GET',undefined,token);
    const year=Number(req.query.month.slice(0,4));
    const holidays=year>=MIN_YEAR&&year<=MAX_YEAR?holidaysForYear(year):{};
@@ -51,20 +61,23 @@ module.exports=async(req,res)=>{
   const b=req.body||{};
   if(!validDate(b.event_date))return send(res,400,{error:'올바른 일정 날짜를 선택해 주세요.'});
   if(b.event_date<'2026-10-22')return send(res,400,{error:'작가작업실 오픈일(2026-10-22) 이전에는 일정을 등록할 수 없습니다.'});
-  if(!['meeting','rental','custom','closure'].includes(b.category))return send(res,400,{error:'일정 구분을 선택해 주세요. 자유방문은 자동 계산됩니다.'});
+  if(!['meeting','rental','custom','closure','exhibition'].includes(b.category))return send(res,400,{error:'일정 구분을 선택해 주세요. 자유방문은 자동 계산됩니다.'});
   const title=String(b.title||'').trim();
   if(title.length<1||title.length>150)return send(res,400,{error:'일정 제목은 1~150자로 입력해 주세요.'});
   const category_label=b.category==='custom'?String(b.category_label||'').trim():null;
   if(b.category==='custom'&&(category_label.length<1||category_label.length>50))
    return send(res,400,{error:'추가 구분 이름은 1~50자로 입력해 주세요.'});
   const isClosure=b.category==='closure';
-  if(!isClosure&&(!validTime(b.start_time)||!validTime(b.end_time)||b.end_time<=b.start_time))
+  const exhibition=b.category==='exhibition';
+  if(exhibition&&(!validDate(b.event_end_date)||b.event_end_date<b.event_date||b.event_end_date>'2100-12-31'))
+   return send(res,400,{error:'종료일은 시작일 이후 또는 같은 날로 선택해 주세요.'});
+  if(!isClosure&&!exhibition&&(!validTime(b.start_time)||!validTime(b.end_time)||b.end_time<=b.start_time))
    return send(res,400,{error:'시간을 24시간 형식(HH:MM)으로 입력해 주세요. 종료시간은 시작시간보다 늦어야 합니다.'});
   const memoInput=String(b.memo??'');
   if(memoInput.length>30000)return send(res,400,{error:'메모는 최대 30,000자까지 입력할 수 있습니다.'});
   const memo=cleanHtml(memoInput);
   if(memo.length>30000)return send(res,400,{error:'메모가 너무 깁니다. 서식을 줄여주세요.'});
-  const eligible=['meeting','custom'].includes(b.category);
+  const eligible=['meeting','custom','exhibition'].includes(b.category);
   const newsPostId=eligible?String(b.news_post_id||'').trim():'';
   if(newsPostId&&!validId(newsPostId))return send(res,400,{error:'모임·행사 연결 ID가 올바르지 않습니다.'});
   if(newsPostId){
@@ -81,15 +94,15 @@ module.exports=async(req,res)=>{
   }
   // Atomic insert/update of event + protected memo. DB exclusion guard remains active.
   const payload={
-   p_id:id||null,p_event_date:b.event_date,p_category:b.category,
+   p_event_end_date:exhibition?b.event_end_date:null,p_id:id||null,p_event_date:b.event_date,p_category:b.category,
    p_category_label:category_label,p_title:title,
-   p_start_time:isClosure?'00:00:00':b.start_time+':00',
-   p_end_time:isClosure?'24:00:00':b.end_time+':00',
+   p_start_time:isClosure||exhibition?'00:00:00':b.start_time+':00',
+   p_end_time:isClosure||exhibition?'24:00:00':b.end_time+':00',
    p_memo:memo,p_news_post_id:newsPostId||null
   };
-  const savedId=await query('/rest/v1/rpc/save_linked_schedule_event','POST',payload,token);
+  const savedId=await query('/rest/v1/rpc/save_calendar_period','POST',payload,token);
   await notify(req,['/','/calendar']);
-  return send(res,req.method==='POST'?201:200,{item:{id:savedId,event_date:b.event_date,category:b.category,category_label,title,start_time:payload.p_start_time,end_time:payload.p_end_time,memo,news_post_id:newsPostId}});
+  return send(res,req.method==='POST'?201:200,{item:{id:savedId,event_end_date:payload.p_event_end_date,event_date:b.event_date,category:b.category,category_label,title,start_time:payload.p_start_time,end_time:payload.p_end_time,memo,news_post_id:newsPostId}});
 
  }catch(e){
   if(e.status===409)return send(res,409,{error:'이미 등록된 일정과 시간이 겹칩니다. 다른 시간으로 수정해 주세요.'});

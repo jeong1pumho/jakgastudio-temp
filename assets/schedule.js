@@ -11,6 +11,7 @@
  const parts=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(now);
  const readPart=name=>Number(parts.find(p=>p.type===name)?.value||0);
  const koreanNow=String(readPart('year'))+'-'+String(readPart('month')).padStart(2,'0')+'-'+String(readPart('day')).padStart(2,'0');
+ let exhibitions=[],bands=[];
  let year=readPart('year'),month=readPart('month'),records=new Map(),holidays={},currentRequest=0;
  const pad=n=>String(n).padStart(2,'0');
  const keyFor=(y,m,d)=>y+'-'+pad(m)+'-'+pad(d);
@@ -79,6 +80,7 @@
    if(!data.preOpen&&!data.opening)button.href='/calendar?date='+key+'#schedule';
    if(holidays[key])button.classList.add('is-holiday');
    if(dow===0)button.classList.add('is-sunday');
+   button.insertAdjacentHTML('beforeend',ExhibitionCalendar.bands(bands[d],d));
    if(data.closed)button.classList.add('is-closed');
    if(data.preOpen)button.classList.add('is-pre-open');
    if(data.opening)button.classList.add('is-opening');
@@ -121,6 +123,12 @@
     list.appendChild(card);return;
   }
   if(data.closed){list.appendChild(text('div','sc-closed-detail',data.holiday?data.holiday+' · 휴무입니다.':'정기휴무 · 일요일과 월요일은 쉽니다.'));return;}
+  for(const {event} of bands[d]||[]){
+   const card=text('article','sc-detail exhibition');
+   card.append(text('div','sc-detail-kind','전시'),text('div','sc-detail-title',event.title),text('div','sc-detail-clock',event.event_date+' – '+event.event_end_date));
+   if(event.news_path){const link=text('a','sc-event-link','전시 자세히 보기 →');link.href=event.news_path;card.appendChild(link);}
+   list.appendChild(card);
+  }
   for(const e of data.events){
     const card=text('article','sc-detail '+classFor(e));
     card.append(text('div','sc-detail-kind',titleFor(e)),text('div','sc-detail-title',eventTitle(e)),text('div','sc-detail-clock',rangeFor(e)));
@@ -145,6 +153,8 @@
    if(!response.ok)throw Error(data.error||'일정 조회에 실패했습니다.');
    if(id!==currentRequest)return;
    holidays=data.holidays||{};
+   exhibitions=data.exhibitions||[];
+   bands=ExhibitionCalendar.layout(year,month,exhibitions,data.items||[],holidays);
    records=new Map();
    for(const item of (data.items||[])){
     if(typeof item.event_date!=='string')continue;

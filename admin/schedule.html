@@ -99,7 +99,7 @@ td.actions{white-space:nowrap}
 .sc-entry.opening .sc-kind{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;word-break:keep-all;font-size:12px;line-height:1.4}
 .sc-control:disabled{cursor:not-allowed;opacity:.55;background:#f4f1ee}
 </style>
-<link rel="stylesheet" href="/assets/schedule.css?v=calendar-palette-approved-20261121">
+<link rel="stylesheet" href="/assets/schedule.css?v=exhibition-1">
 <link rel="stylesheet" href="/assets/admin-topbar.css?v=20261112"><script defer src="/assets/admin-topbar.js?v=20261112"></script></head>
 <body><header id="admin-topbar"><a class="admin-top-brand" href="/admin/">작가작업실 JEJU <small>관리자</small></a><nav aria-label="관리자 메뉴"><a class="admin-top-link" href="/admin/">Home</a><a class="admin-top-link" href="/admin/analytics.html">방문 분석</a><a class="admin-top-link" href="/admin/key-visual.html">Key Visual</a><a class="admin-top-link" href="/admin/books.html">작가 추천 도서</a><a class="admin-top-link" href="/admin/news.html">모임·행사</a><a class="admin-top-link" href="/admin/schedule.html" aria-current="page">월간 캘린더</a><a class="admin-top-link" href="/admin/space.html">공간 소개</a><a class="admin-top-link" href="/admin/sms.html">문자 알림</a><button type="button" class="admin-top-link" id="logout" hidden>로그아웃</button></nav></header>
 <div class="container">
@@ -120,15 +120,17 @@ td.actions{white-space:nowrap}
   <form id="eventForm">
    <input type="hidden" id="eventId">
    <div class="grid">
-    <div class="field-row"><label for="eventDate">날짜</label><div class="date-with-weekday"><input class="field" id="eventDate" type="date" min="2026-10-22" required><span id="eventWeekday" class="weekday-value" aria-live="polite"></span></div></div>
     <div class="field-row"><label for="eventType">캘린더 구분</label>
      <select class="field" id="eventType" required>
-      <option value="meeting">작가작업실 JEJU</option><option value="rental">대관</option><option value="closure">임시 휴무</option>
+      <option value="meeting">작가작업실 JEJU</option><option value="exhibition">전시</option><option value="rental">대관</option><option value="closure">임시 휴무</option>
       <option value="free" disabled>자유방문 (자동 계산)</option>
       <option value="custom">+ 구분 직접 입력</option>
      </select>
     </div>
+    <div class="field-row"><label for="eventDate">날짜</label><div class="date-with-weekday"><input class="field" id="eventDate" type="date" min="2026-10-22" required><span id="eventWeekday" class="weekday-value" aria-live="polite"></span></div></div>
+    <div class="field-row" id="periodRow" hidden><label for="periodEnd">전시 종료일</label><input class="field" id="periodEnd" type="date" max="2100-12-31"></div>
    </div>
+   <p class="form-help" id="periodHelp" hidden aria-live="polite"></p>
    <div class="field-row" id="customRow" hidden><label for="customLabel">추가 구분 이름</label><input class="field" id="customLabel" maxlength="50" placeholder="예: 북토크, 촬영, 특별행사"><p class="form-help">월간 캘린더에서는 행사 제목을 최대 두 줄로 표시하며 길면 …으로 생략됩니다.</p></div>
    <div class="field-row"><label for="eventTitle">모임·일정 타이틀</label><input class="field" id="eventTitle" maxlength="150" required placeholder="예: 에세이 글쓰기 모임"></div>
    <div class="field-row" id="newsLinkRow">
@@ -154,13 +156,14 @@ td.actions{white-space:nowrap}
     <div class="field-row"><label for="eventEnd">종료시간 (24시간)</label><input id="eventEnd" class="field" type="text" inputmode="numeric" autocomplete="off" maxlength="5" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="24시간 형식으로 입력해 주세요. 예: 17:00" placeholder="12:00" required value="12:00"></div>
    </div>
    <p id="closureHelp" class="form-help" hidden>임시 휴무는 해당 날짜 전체에 적용됩니다. 기존 일정과 중복되면 등록할 수 없으며, 캘린더에는 회색 ‘임시휴무’로 표시됩니다.</p>
-   <p class="form-help">기본 운영시간은 09:00~17:00입니다. 야간행사나 일·월 특별일정도 등록할 수 있습니다. 같은 시간대의 일정은 등록할 수 없습니다. 경계 시간이 맞닿는 일정은 등록할 수 있습니다.</p>
+   <p id="hoursHelp" class="form-help">기본 운영시간은 09:00~17:00입니다. 야간행사나 일·월 특별일정도 등록할 수 있습니다. 같은 시간대의 일정은 등록할 수 없습니다. 경계 시간이 맞닿는 일정은 등록할 수 있습니다.</p>
    <div class="edit-actions">
     <button id="cancelBtn" type="button" class="btn secondary">취소</button>
     <button id="saveBtn" type="submit" class="btn">일정 저장</button>
    </div>
   </form>
  </section>
+ <details id="periodManage" hidden><summary>이달의 전시 관리</summary><div id="periodList"></div></details>
  <div id="schedule" aria-label="관리자 월간 스케줄">
   <div class="sc-frame">
    <div class="sc-top">
@@ -168,6 +171,7 @@ td.actions{white-space:nowrap}
     <div style="text-align:right"><strong style="font-size:16px">09:00 – 17:00</strong><small>일/월 정기휴무</small></div>
    </div>
    <div class="sc-legend" aria-label="스케줄 표시 구분">
+    <span class="sc-legend-item"><i class="sc-dot exhibition"></i> 전시</span>
     <span class="sc-legend-item"><i class="sc-dot meeting"></i> 작가작업실 JEJU</span>
     <span class="sc-legend-item"><i class="sc-dot rental"></i> 대관</span>
     <span class="sc-legend-item"><i class="sc-dot free"></i> 자유방문</span>
@@ -204,10 +208,30 @@ td.actions{white-space:nowrap}
 
 </section>
 </div>
+<script src="/assets/exhibition-calendar.js?v=1"></script>
 <script src="/assets/admin-session.js?v=refresh"></script>
 <script>
 (()=>{'use strict';
  const $=id=>document.getElementById(id);
+ let bands=[],previewSeq=0;
+ async function previewPeriod(){
+  const seq=++previewSeq;
+  const start=$('eventDate').value,end=$('periodEnd').value;
+  $('periodEnd').min=start;
+  const help=$('periodHelp');
+  help.textContent='휴무·임시휴무일은 자동 제외됩니다.';
+  if($('eventType').value!=='exhibition'||!start||!end||end<start||end>'2100-12-31')return;
+  try{
+   const result=await api('/api/schedule-admin?preview_start='+start+'&preview_end='+end);
+   if(seq!==previewSeq)return;
+   const excluded=new Set(result.excluded);
+   for(let d=new Date(start+'T00:00:00Z');d<=new Date(end+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+1)){
+    if(d.getUTCDay()<2||d.toISOString().slice(0,10)===OPEN_DATE)excluded.add(d.toISOString().slice(0,10));
+   }
+   const dates=[...excluded].sort();
+   help.textContent=dates.length?'표시 제외일 '+dates.length+'일 · '+dates.slice(0,20).join(', ')+(dates.length>20?' 외 '+(dates.length-20)+'일':''):'이 기간에는 제외되는 날짜가 없습니다.';
+  }catch{if(seq===previewSeq)help.textContent='제외 날짜를 조회하지 못했습니다. 휴무일은 자동 제외됩니다.';}
+ }
  let token='',items=[],holidays={},newsOptions=[],busy=false,requestSeq=0,selectedDate=null;
  const sharedSession=window.JAKAdminSession;
  const fmt=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',year:'numeric',month:'numeric',day:'numeric'});
@@ -246,7 +270,7 @@ td.actions{white-space:nowrap}
   syncLink();
  }
  function syncLink(){
-  const enabled=['meeting','custom'].includes($('eventType').value);
+  const enabled=['meeting','custom','exhibition'].includes($('eventType').value);
   $('newsLinkRow').hidden=!enabled;
   if(!enabled)$('newsPostSelect').value='';
  }
@@ -261,11 +285,19 @@ td.actions{white-space:nowrap}
   const category=$('eventType').value,custom=category==='custom',closure=category==='closure';
   $('customRow').hidden=!custom;$('customLabel').required=custom;
   if(!custom)$('customLabel').value='';
-  $('timeFields').hidden=closure;$('closureHelp').hidden=!closure;
-  for(const id of ['eventStart','eventEnd']){$(id).disabled=closure;$(id).required=!closure;}
+  const exhibition=category==='exhibition',noTime=closure||exhibition;
+  $('periodRow').hidden=!exhibition;$('periodEnd').disabled=!exhibition;$('periodEnd').required=exhibition;
+  $('periodHelp').hidden=!exhibition;$('hoursHelp').hidden=exhibition;
+  document.querySelector('label[for="eventDate"]').textContent=exhibition?'전시 시작일':'날짜';
+  document.querySelector('label[for="eventTitle"]').textContent=exhibition?'전시명':'모임·일정 타이틀';
+  $('eventTitle').placeholder=exhibition?'예: 제주의 겨울':'예: 에세이 글쓰기 모임';
+  previewPeriod();
+  $('timeFields').hidden=noTime;$('closureHelp').hidden=!closure;
+  for(const id of ['eventStart','eventEnd']){$(id).disabled=noTime;$(id).required=!noTime;}
  }
  function editEvent(e){
   $('eventId').value=e.id;$('eventDate').value=e.event_date;
+  $('periodEnd').value=e.event_end_date||'';
   $('eventType').value=e.category;$('customLabel').value=e.category_label||'';
   $('eventTitle').value=e.title;$('memoEditor').innerHTML=e.memo||'';$('eventStart').value=hhmm(e.start_time);$('eventEnd').value=hhmm(e.end_time);
   $('formHeading').textContent='일정 수정';syncCustom();$('newsPostSelect').value=e.news_post_id||'';syncLink();syncWeekday();if(e.category==='custom')$('customLabel').value=e.category_label||'';
@@ -273,7 +305,7 @@ td.actions{white-space:nowrap}
  }
  function text(tag,cls,value){const e=document.createElement(tag);if(cls)e.className=cls;if(value!==undefined)e.textContent=value;return e;}
  const weekdays=['일','월','화','수','목','금','토'];
- const categories={meeting:'작가작업실 JEJU',rental:'대관',free:'자유방문',closure:'임시 휴무',opening:'OPEN'};
+ const categories={exhibition:'전시',meeting:'작가작업실 JEJU',rental:'대관',free:'자유방문',closure:'임시 휴무',opening:'OPEN'};
  const dayKey=(y,m,d)=>y+'-'+pad(m)+'-'+pad(d);
  const dayOf=(y,m,d)=>new Date(Date.UTC(y,m-1,d)).getUTCDay();
  const minutes=s=>Number(s.slice(0,2))*60+Number(s.slice(3,5));
@@ -281,11 +313,11 @@ td.actions{white-space:nowrap}
  const kind=x=>x.category==='opening'?x.title:x.category==='custom'?x.category_label||'특별일정':categories[x.category]||'특별일정';
  const monthCaption=x=>x.category==='meeting'?(x.title||kind(x)):kind(x);
  const shade=x=>Object.prototype.hasOwnProperty.call(categories,x.category)?x.category:'custom';
- const interval=x=>x.category==='closure'?'종일 휴무':hhmm(x.start_time)+'–'+hhmm(x.end_time);
+ const interval=x=>x.category==='exhibition'?x.event_date+' – '+x.event_end_date:x.category==='closure'?'종일 휴무':hhmm(x.start_time)+'–'+hhmm(x.end_time);
  function dayEvents(y,m,d){
   const date=dayKey(y,m,d);
   if(date<OPEN_DATE)return{preOpen:true,closed:false,events:[]};
-  const busy=items.filter(x=>x.event_date===date).sort((a,b)=>a.start_time.localeCompare(b.start_time));
+  const busy=items.filter(x=>x.category!=='exhibition'&&x.event_date===date).sort((a,b)=>a.start_time.localeCompare(b.start_time));
   const opening=busy.find(x=>x.category==='opening');
   if(opening)return{opening:true,closed:false,events:[opening]};
   const closure=busy.find(x=>x.category==='closure');
@@ -326,6 +358,7 @@ td.actions{white-space:nowrap}
    const button=text('button','sc-day');button.type='button';
    if(wd===0)button.classList.add('is-sunday');
    if(holidays[date]&&!info.preOpen)button.classList.add('is-holiday');
+   button.insertAdjacentHTML('beforeend',ExhibitionCalendar.bands(bands[d],d));
    if(info.closed)button.classList.add('is-closed');
    if(info.preOpen)button.classList.add('is-pre-open');
    if(info.opening)button.classList.add('is-opening');
@@ -385,6 +418,7 @@ td.actions{white-space:nowrap}
   if(info.holiday)area.appendChild(text('div','sc-closed-detail',info.holiday+(info.closed?' · 휴무입니다.':'')));
   if(info.closed&&info.holiday)return;
   if(info.closed&&!info.temporaryClosed){area.appendChild(text('div','sc-closed-detail','정기휴무 · 일요일과 월요일은 쉽니다.'));return;}
+  for(const {event} of bands[d]||[])area.appendChild(detailCard(event));
   for(const e of info.events)area.appendChild(detailCard(e));
  }
  async function load(focusDate=null){
@@ -394,6 +428,10 @@ td.actions{white-space:nowrap}
    if(id!==requestSeq)return;
    items=Array.isArray(data.items)?data.items:[];
    holidays=data.holidays||{};newsOptions=Array.isArray(data.news_options)?data.news_options:[];fillNewsOptions();
+   const shows=items.filter(e=>e.category==='exhibition');
+   bands=ExhibitionCalendar.layout(year,month,shows,items,holidays);
+   const list=$('periodList');list.replaceChildren();$('periodManage').hidden=!shows.length;
+   for(const event of shows){const b=text('button','btn secondary small',event.title+' · '+interval(event));b.type='button';b.addEventListener('click',()=>editEvent(event));list.appendChild(b);}
    render();
    if(focusDate&&focusDate.slice(0,7)===monthKey())showDay(focusDate);
    else{selectedDate=null;$('sc-detail-view').hidden=true;$('sc-month').hidden=false;}
@@ -414,7 +452,8 @@ td.actions{white-space:nowrap}
  });
  $('newsPostSelect').addEventListener('change',syncLink);
  $('eventDate').addEventListener('input',syncWeekday);
- $('eventDate').addEventListener('change',syncWeekday);
+ $('eventDate').addEventListener('change',()=>{syncWeekday();previewPeriod();});
+ $('periodEnd').addEventListener('change',previewPeriod);
  $('newBtn').addEventListener('click',()=>newEvent());
  $('sc-new-day').addEventListener('click',()=>newEvent(selectedDate));
  $('sc-back').addEventListener('click',()=>{selectedDate=null;$('sc-detail-view').hidden=true;$('sc-month').hidden=false;});
@@ -448,14 +487,14 @@ td.actions{white-space:nowrap}
   if(date<OPEN_DATE)return notice('2026년 10월 22일 이전에는 일정을 등록할 수 없습니다.',true);
   if(category==='custom'&&!categoryLabel)return notice('추가 구분 이름을 입력해 주세요.',true);
   const closure=category==='closure',validTime=/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
-  if(!closure&&(!validTime.test(start)||!validTime.test(end)||end<=start))
+  if(category!=='exhibition'&&!closure&&(!validTime.test(start)||!validTime.test(end)||end<=start))
     return notice('시간을 24시간 형식(HH:MM)으로 입력하고 종료시간을 시작시간보다 늦게 설정해 주세요.',true);
   const from=closure?'00:00':start,to=closure?'24:00':end;
-  const overlap=items.find(x=>x.id!==id&&x.event_date===date&&hhmm(x.start_time)<to&&from<hhmm(x.end_time));
+  const overlap=category!=='exhibition'&&items.find(x=>x.category!=='exhibition'&&x.id!==id&&x.event_date===date&&hhmm(x.start_time)<to&&from<hhmm(x.end_time));
   if(overlap)return notice('등록 불가: '+overlap.title+' ('+(overlap.category==='closure'?'종일 휴무':hhmm(overlap.start_time)+'–'+hhmm(overlap.end_time))+') 일정과 겹칩니다.',true);
   const memo=$('memoEditor').innerHTML.trim();
   if(memo.length>30000)return notice('메모가 너무 깁니다. 내용을 줄여 주세요.',true);
-  const body={id,event_date:date,category,category_label:categoryLabel,title,memo,start_time:closure?null:start,end_time:closure?null:end,news_post_id:$('newsPostSelect').value};
+  const body={id,event_end_date:category==='exhibition'?$('periodEnd').value:null,event_date:date,category,category_label:categoryLabel,title,memo,start_time:closure?null:start,end_time:closure?null:end,news_post_id:$('newsPostSelect').value};
   busy=true;$('saveBtn').disabled=true;notice('일정을 저장하는 중입니다.');
   try{
    await api('/api/schedule-admin',{method:id?'PATCH':'POST',body:JSON.stringify(body)});
