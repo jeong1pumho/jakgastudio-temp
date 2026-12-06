@@ -1,0 +1,30 @@
+'use strict';
+const assert=require('node:assert/strict');
+const variant=require('../lib/media-variant');
+const sharp=require('sharp');
+function response(){return {headers:{},code:0,body:null,setHeader(k,v){this.headers[k]=v;},status(n){this.code=n;return this;},end(body){this.body=body;return this;}};}
+(async()=>{
+ const src='https://example.test/unique-image.webp';
+ const url=variant.url('/media/books/test/1',src,640);
+ assert.equal(variant.cardAttributes('https://external.example/x.jpg','100vw'),'');
+ const attrs=variant.cardAttributes(url,'(max-width:760px) 50vw, 280px');
+ assert.match(attrs,/&amp;w=480 480w/);assert.match(attrs,/&amp;w=640 640w/);
+ const v=new URL(url,'https://example.test').searchParams.get('v');
+ const req={method:'GET',headers:{},query:{v,w:'480'}};
+ const original=await sharp({create:{width:960,height:960,channels:3,background:'#a88f80'}}).png().toBuffer();
+ let loads=0,checks=0;
+ const load=async()=>{loads++;return {type:'image/png',body:original};};
+ const make=res=>({...variant.settings(req,res,src),protectedCard:true,sourceKey:'check-source',confirm:async()=>{checks++;return true;}});
+ const one=response(),two=response();
+ await Promise.all([variant.serve(req,one,make(one),load),variant.serve(req,two,make(two),load)]);
+ assert.equal(loads,1);assert.equal(checks,2);assert.equal(one.code,200);assert.equal(two.code,200);
+ assert.equal(one.headers['Cache-Control'],'private, max-age=0, must-revalidate');
+ assert.equal(one.headers['Vercel-CDN-Cache-Control'],undefined);
+ assert.equal((await sharp(one.body).metadata()).width,480);
+ assert.equal(one.headers['X-Image-Variant-Cache'],'MISS');assert.equal(two.headers['X-Image-Variant-Cache'],'COALESCED');
+ const three=response();await variant.serve(req,three,make(three),load);assert.equal(three.headers['X-Image-Variant-Cache'],'HIT');assert.equal(loads,1);
+ const bad=response();assert.equal(variant.settings({...req,query:{v:'wrong',w:'480'}},bad,src),undefined);assert.equal(bad.code,404);
+ const gone=response(),different={...req,query:{v,w:'640'}};const unavailable={...variant.settings(different,gone,src),protectedCard:true,sourceKey:'check-source',confirm:async()=>false};
+ await variant.serve(different,gone,unavailable,load);assert.equal(gone.code,404);assert.equal(gone.headers['Vercel-CDN-Cache-Control'],undefined);
+ console.log('Card image checks passed: sizes, 480px encoding, coalescing, cache, version, publication race.');
+})().catch(e=>{console.error(e);process.exitCode=1;});

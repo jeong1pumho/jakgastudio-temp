@@ -126,6 +126,6 @@
       "permanent": true
     }
   ],
-  "buildCommand": "node scripts/build-key-visual.cjs",
+  "buildCommand": "node scripts/check-card-images.cjs && node scripts/build-key-visual.cjs",
   "outputDirectory": "."
 }

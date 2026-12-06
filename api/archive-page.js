@@ -18,7 +18,7 @@ function card(p){
  const badges=types.length?'<div class="tags">'+types.map((t,i)=>'<span'+(i===0?' class="tag-box"':'')+'>'+esc(t)+'</span>').join('')+'</div>':'';
  const date=formatDate(p.event_date_start);
  return '<a class="card" href="/news/'+encodeURIComponent(p.slug)+'">'+
-  (cover?'<img src="'+esc(cover)+'" alt="'+esc(displayBrand(p.title))+'" loading="lazy" decoding="async">':'<div class="placeholder">사진 없음</div>')+
+  (cover?'<img src="'+esc(cover)+'"'+require('../lib/media-variant').cardAttributes(cover,'(max-width:740px) 50vw, (max-width:1280px) 33vw, 380px')+' alt="'+esc(displayBrand(p.title))+'" loading="lazy" decoding="async">':'<div class="placeholder">사진 없음</div>')+
   badges+'<h3>'+esc(displayBrand(p.title))+'</h3>'+(date?'<p class="date">'+date+(p.event_date_end?' ~ '+formatDate(p.event_date_end):'')+'</p>':'')+
   '</a>';
 }
