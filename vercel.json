@@ -126,5 +126,6 @@
       "permanent": true
     }
   ],
-  "buildCommand": "node scripts/build-key-visual.cjs"
+  "buildCommand": "node scripts/build-key-visual.cjs",
+  "outputDirectory": "."
 }
