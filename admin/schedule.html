@@ -421,7 +421,7 @@ td.actions{white-space:nowrap}
   for(const {event} of bands[d]||[])area.appendChild(detailCard(event));
   for(const e of info.events)area.appendChild(detailCard(e));
  }
- async function load(focusDate=null){
+ async function load(focusDate=null,{restoring=false}={}){
   const id=++requestSeq;notice('일정을 조회하는 중입니다.');
   try{
    const data=await api('/api/schedule-admin?month='+monthKey());
@@ -436,7 +436,7 @@ td.actions{white-space:nowrap}
    if(focusDate&&focusDate.slice(0,7)===monthKey())showDay(focusDate);
    else{selectedDate=null;$('sc-detail-view').hidden=true;$('sc-month').hidden=false;}
    notice('');
-  }catch(err){if(id!==requestSeq)return;notice('조회 실패: '+err.message,true);}
+  }catch(err){if(id!==requestSeq)return;if(restoring)throw err;notice('조회 실패: '+err.message,true);}
  }
  async function deleteEvent(event){
   if(!confirm(event.event_date+' '+interval(event)+' '+event.title+' 일정을 삭제하시겠습니까?'))return;
@@ -518,10 +518,7 @@ td.actions{white-space:nowrap}
   token=cached;
   $('loginView').hidden=true;$('adminView').hidden=false;$('logout').hidden=false;
   try{
-   const payload=await api('/api/schedule-admin?month='+monthKey());
-   items=Array.isArray(payload.items)?payload.items:[];
-   holidays=payload.holidays||{};newsOptions=Array.isArray(payload.news_options)?payload.news_options:[];fillNewsOptions();
-   render();notice('');
+   await load(null,{restoring:true});
   }catch(err){
    if(err.status===401||err.status===403){
     token='';sharedSession?.clear();
