@@ -358,13 +358,13 @@ td.actions{white-space:nowrap}
    const button=text('button','sc-day');button.type='button';
    if(wd===0)button.classList.add('is-sunday');
    if(holidays[date]&&!info.preOpen)button.classList.add('is-holiday');
-   button.insertAdjacentHTML('beforeend',ExhibitionCalendar.bands(bands[d],d));
    if(info.closed)button.classList.add('is-closed');
    if(info.preOpen)button.classList.add('is-pre-open');
    if(info.opening)button.classList.add('is-opening');
    if(date===todayKey())button.classList.add('is-today');
    button.setAttribute('aria-label',info.opening?'10월 22일 작가작업실 JEJU OPEN':info.preOpen?month+'월 '+d+'일 오픈 전':month+'월 '+d+'일 '+weekdays[wd]+'요일 일정 확인 및 관리');
    button.appendChild(text('span','sc-date-num',String(d)));
+   button.insertAdjacentHTML('beforeend',ExhibitionCalendar.bands(bands[d],d));
    if(info.closed)button.appendChild(text('span','sc-closed-label',info.temporaryClosed?'임시휴무':info.holiday?info.holiday+' · 휴무':'휴무'));
    else{
     if(info.holiday)button.appendChild(text('span','sc-closed-label',info.holiday));

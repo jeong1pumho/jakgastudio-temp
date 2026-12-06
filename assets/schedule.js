@@ -80,13 +80,13 @@
    if(!data.preOpen&&!data.opening)button.href='/calendar?date='+key+'#schedule';
    if(holidays[key])button.classList.add('is-holiday');
    if(dow===0)button.classList.add('is-sunday');
-   button.insertAdjacentHTML('beforeend',ExhibitionCalendar.bands(bands[d],d));
    if(data.closed)button.classList.add('is-closed');
    if(data.preOpen)button.classList.add('is-pre-open');
    if(data.opening)button.classList.add('is-opening');
    if(key===koreanNow)button.classList.add('is-today');
    button.setAttribute('aria-label',data.opening?'10월 22일 작가작업실 제주 OPEN':data.preOpen?month+'월 '+d+'일 오픈 전':month+'월 '+d+'일 '+weekdays[dow]+'요일 일정 보기');
    button.appendChild(text('span','sc-date-num',String(d)));
+   button.insertAdjacentHTML('beforeend',ExhibitionCalendar.bands(bands[d],d));
    if(data.closed)button.appendChild(text('span','sc-closed-label',data.temporaryClosed?'임시휴무':data.holiday?data.holiday+' · 휴무':'휴무'));
    else {
     for(const e of data.events.slice(0,4)){
