@@ -1,138 +1,46 @@
 (()=>{
 'use strict';
-const $=x=>document.getElementById(x),fmt=x=>x!=null&&x!==''&&Number.isFinite(Number(x))?new Intl.NumberFormat('ko-KR').format(Number(x)):'—';
-const session=window.JAKAdminSession;
-function metrics(id,entries){const el=$(id);el.replaceChildren();for(const [label,value] of entries){const box=document.createElement('div');box.className='metric';const a=document.createElement('strong');a.textContent=value;const b=document.createElement('small');b.textContent=label;box.append(a,b);el.append(box)}}
-function table(id,list,head=['항목','횟수']){const root=$(id);root.replaceChildren();if(!list?.length){root.textContent='표시할 데이터가 없습니다.';return}const t=document.createElement('table'),th=document.createElement('tr');head.forEach(x=>{const c=document.createElement('th');c.textContent=x;th.append(c)});t.append(th);for(const row of list){const tr=document.createElement('tr');for(const x of row){const td=document.createElement('td');td.textContent=String(x);tr.append(td)}t.append(tr)}root.append(t)}
-async function api(url,token){const r=await fetch(url,{headers:{Authorization:'Bearer '+token},cache:'no-store'});const x=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(x.error||'조회 오류'),{status:r.status});return x}
-
-const tabs=['종합 현황','방문 경로','유입 분석','콘텐츠 분석','지역 분석'];
-let active=tabs[0], data, generation=0;
-const panel=$('panel'), period=$('period');
-const text=(tag,value,parent=panel)=>{const el=document.createElement(tag);el.textContent=value;parent.append(el);return el};
-const dateKey=offset=>new Date(Date.now()+(9-24*offset)*3600000).toISOString().slice(0,10);
-const program={'/programs/bookstore':'책방','/programs/book-club':'독서모임','/programs/writing-class':'글쓰기 모임','/programs/space-rental':'공간 대관','/programs/event-planning':'행사 기획'};
-const names={'/':'홈','/news':'모임·행사 목록','/visit':'방문 안내','/calendar':'월간 캘린더','/space':'공간 소개','/books':'추천 도서 목록',...program};
-function title(path){return data?.titles?.[path]||names[path]||path}
-const sum=rows=>rows.reduce((n,r)=>n+Number(r.event_count),0);
-function groups(rows,key){
- const m=new Map();
- for(const r of rows){const k=key(r);m.set(k,(m.get(k)||0)+Number(r.event_count))}
- return [...m].sort((a,b)=>b[1]-a[1]);
+const $=id=>document.getElementById(id), panel=$('panel'), period=$('period'), session=window.JAKAdminSession;
+const num=new Intl.NumberFormat('ko-KR',{maximumFractionDigits:1}), fmt=n=>n==null?'—':num.format(n), pct=(n,d)=>d?fmt(n/d*100)+'%':'—';
+const dateKey=(offset=0)=>new Date(Date.now()+(9-24*offset)*3600000).toISOString().slice(0,10), launch='2026-11-26';
+const names={'/':'Home','/space':'작가와 공간 소개','/news':'모임·행사','/books':'작가 추천 도서','/calendar':'월간 캘린더','/visit':'방문 안내','/programs':'운영 프로그램','/programs/bookstore':'책방','/programs/book-club':'독서모임','/programs/writing-class':'글쓰기 모임','/programs/space-rental':'공간 대관','/programs/event-planning':'행사 기획'};
+const sources={'naver':'네이버','google':'구글','instagram':'인스타그램','threads':'스레드','kakao':'카카오','직접 방문':'직접·출처 미확인','출처 미확인':'직접·출처 미확인','직접·확인 불가':'직접·출처 미확인'};
+const source=x=>sources[String(x||'').toLowerCase()]||x||'직접·출처 미확인';
+const colors=['#60816b','#7396ad','#b7a58e','#a48daa','#a6afb8','#d2c2a7','#728b98'];
+const thresholds=[0,10,30,60,120,300,600], increments=[0,10,20,30,60,180,300];
+const bucket=n=>n===0?'도달':n<60?n+'초 이상':n/60+'분 이상';
+const parts=r=>String(r.detail||'').split('|'), count=r=>Number(r.event_count)||0, sum=rs=>rs.reduce((a,r)=>a+count(r),0);
+function group(rs,key){const m=new Map;for(const r of rs){const k=key(r);m.set(k,(m.get(k)||0)+count(r))}return [...m].sort((a,b)=>b[1]-a[1]||String(a[0]).localeCompare(String(b[0]),'ko'))}
+const tally=rs=>thresholds.map(t=>sum(rs.filter(r=>Number(parts(r)[3])===t)));
+const minimum=rs=>tally(rs).reduce((s,n,i)=>s+n*increments[i],0);
+const area=r=>{const [,,,c,,,,reg,city]=parts(r);if(!c||['미확인','XX','ZZ'].includes(c))return '미확인';if(c!=='KR')return '해외';if(reg==='49')return '제주';if(/^(11|26|27|28|29|30|31|41|42|43|44|45|46|47|48|50|51|52)$/.test(reg))return '국내 타지역';return /^(?:jeju(?:[- ]si| city)?|cheju(?:[- ]si)?|seogwipo(?:[- ]si)?|제주(?:시)?|서귀포(?:시)?)$/i.test(city||'')?'제주':'미확인'};
+const section=p=>p==='/news'||p.startsWith('/news/')?'모임·행사':p==='/books'||p.startsWith('/books/')?'작가 추천 도서':p==='/programs'||p.startsWith('/programs/')?'운영 프로그램':names[p]||p;
+function el(tag,cls,txt,parent){const x=document.createElement(tag);if(cls)x.className=cls;if(txt!=null)x.textContent=txt;if(parent)parent.append(x);return x}
+function note(p,t){el('p','muted',t,p)}
+function table(p,heads,rows){if(!rows.length){note(p,'집계된 데이터가 없습니다.');return}const wrap=el('div','va-tablewrap',null,p),t=el('table','va-table',null,wrap),h=el('thead',null,null,t),tr=el('tr',null,null,h);heads.forEach(v=>el('th',null,v,tr));const body=el('tbody',null,null,t);for(const row of rows){const tr=el('tr',null,null,body);for(const v of row)el('td',null,String(v??'—'),tr)}}
+function detail(p,label,build){const d=el('details','va-detail',null,p);el('summary',null,label,d);const body=el('div','va-detail-body',null,d);let built=false;d.addEventListener('toggle',()=>{if(d.open&&!built){built=true;build(body)}});return d}
+function card(p,label,sub){const a=el('article','va-card',null,p);el('h3',null,label,a);if(sub)note(a,sub);return a}
+function toggle(d){d.open=!d.open;if(d.open)d.scrollIntoView({block:'nearest',behavior:'smooth'})}
+function bars(p,rows,den,opts={}){if(!rows.length){note(p,'집계된 데이터가 없습니다.');return}const max=Math.max(1,...rows.map(r=>r[1]));rows.forEach(([label,n],i)=>{const b=el(opts.click?'button':'div','va-bar-row',null,p);if(opts.click){b.type='button';b.onclick=()=>opts.click(label);b.setAttribute('aria-label',label+' '+fmt(n)+' '+(opts.unit||'건')+' 상세 보기')};const top=el('div','va-bar-top',null,b);el('span',null,label,top);el('strong',null,fmt(n)+(opts.unit||'건')+(den?' · '+pct(n,den):''),top);const track=el('div','va-track',null,b),fill=el('div','va-fill',null,track);fill.style.width=(n/max*100)+'%';fill.style.background=opts.color||colors[i%colors.length];b.title=label+' '+fmt(n)+(opts.unit||'건')+(den?' ('+pct(n,den)+')':'')})}
+function heading(p,n,title,desc){const h=el('div','va-step',null,p);el('span','va-eyebrow',n,h);el('h2',null,title,h);note(h,desc)}
+function kpi(p,label,value,sub,build){const b=el('article','va-kpi',null,p),btn=el('button','va-kpi-button',null,b);btn.type='button';el('span',null,label,btn);el('strong',null,value,btn);el('small',null,sub||'',btn);const d=detail(b,'상세 보기',build);btn.onclick=()=>toggle(d)}
+function range(){const today=dateKey(),dom=Number(today.slice(-2)),week=(new Date(today+'T00:00:00Z').getUTCDay()+6)%7;switch(period.value){case 'all':return {all:true};case 'custom':return {from:$('va-from').value,to:$('va-to').value};case 'today':return {from:today,to:today};case 'yesterday':return {from:dateKey(1),to:dateKey(1)};case 'week':return {from:dateKey(week),to:today};case 'month':return {from:dateKey(dom-1),to:today};case 'previousMonth':{const to=dateKey(dom);return {from:to.slice(0,8)+'01',to}}default:return {from:dateKey(Number(period.value)-1),to:today}}}
+let generation=0,data=null,selectedSource='';
+const title=p=>data?.titles?.[p]||names[p]||p;
+function render(){panel.replaceChildren();if(!data)return;const r=range(),rows=data.counts||[],min=r.from||rows.reduce((a,b)=>a<b.day?a:b.day,dateKey()),max=r.to||dateKey();
+ const views=rows.filter(r=>r.kind==='page_view'),measured=views.filter(r=>['start','continue'].includes(parts(r)[5])),visits=measured.filter(r=>parts(r)[5]==='start'),routes=rows.filter(r=>r.kind==='transition'&&parts(r)[0]==='route'),arrivals=routes.filter(r=>parts(r)[3]==='0'),clicks=rows.filter(r=>r.kind==='click'),n=sum(visits),v=sum(views),mv=sum(measured),at=tally(routes),seconds=minimum(routes),covered=at[0],legacy=v-mv,hasVisits=max>=launch,hasTime=covered>0;
+ const metricTime=(den)=>hasTime&&den?fmt(seconds/den)+'초':'—',displayDuration=s=>s>=60?fmt(s/60)+'분':fmt(s)+'초';
+ note(panel,min+' ~ '+max+' · 한국 시간 · 운영 환경별 자체 집계');if(legacy)note(panel,'방문 시작 측정 이전 조회 '+fmt(legacy)+'회는 방문당 지표에서 제외합니다.');if(covered!==mv)note(panel,'시간 측정 진입 '+fmt(covered)+'회 / 방문 측정 대상 조회 '+fmt(mv)+'회. 수집 누락·기간 경계로 차이가 날 수 있습니다.');
+ const kp=el('div','va-kpis',null,panel);kpi(kp,'총 방문',hasVisits?fmt(n)+'건':'—','방문 시작 기준',p=>table(p,['일자','방문'],group(visits,x=>x.day).sort((a,b)=>b[0].localeCompare(a[0])).map(([d,c])=>[d,fmt(c)])));kpi(kp,'페이지 조회',fmt(v)+'회','선택 기간 전체',p=>table(p,['페이지','조회'],group(views,x=>x.path).map(([path,c])=>[title(path),fmt(c)])));kpi(kp,'방문당 페이지 조회',n?new Intl.NumberFormat('ko-KR',{maximumFractionDigits:2,minimumFractionDigits:2}).format(mv/n)+'회':'—','방문 측정 대상 조회 기준',p=>note(p,'측정 대상 조회 '+fmt(mv)+'회 ÷ 방문 시작 '+fmt(n)+'건. 방문자가 아닌 집계 건수입니다.'));kpi(kp,'방문당 확인 체류시간',metricTime(n),'최소 확인값',p=>note(p,'최소 확인 시간 '+displayDuration(seconds)+' ÷ 방문 시작 '+fmt(n)+'건. 실제 시간은 더 길 수 있으며 기간 경계에서 방문과 조회의 모집단이 다를 수 있습니다.'));
+ const daily=card(panel,'일별 방문 추이','막대를 선택하면 해당 날짜의 상세 정보를 확인할 수 있습니다.');const vm=new Map(group(visits,x=>x.day)),pm=new Map(group(views,x=>x.day)),days=[];for(let t=Date.parse(min+'T00:00:00Z'),end=Date.parse(max+'T00:00:00Z');t<=end&&days.length<50000;t+=86400000)days.push(new Date(t).toISOString().slice(0,10));const chart=el('div','va-daily',null,daily),maxDay=Math.max(1,...vm.values());const ddetail=detail(daily,'일별 상세 데이터',p=>table(p,['날짜','방문','조회'],days.slice().reverse().map(d=>[d,d<launch?'—':fmt(vm.get(d)||0),fmt(pm.get(d)||0)])));const selected=el('p','muted',null,daily);for(const d of days){const val=vm.get(d)||0,b=el('button','va-day',null,chart);b.type='button';b.title=d+' · 방문 '+(d<launch?'미측정':fmt(val))+' · 조회 '+fmt(pm.get(d)||0);b.setAttribute('aria-label',b.title);const col=el('span','va-day-col',null,b),f=el('span','va-day-fill',null,col);f.style.height=(val/maxDay*100)+'%';el('span','va-day-label',d.slice(5),b);b.onclick=()=>{selected.textContent=b.title;ddetail.open=true}};
+ heading(panel,'STEP 01 · ACQUISITION','유입 분석','어디에서, 어느 지역에서, 어떤 페이지로 들어왔는가?');const agrid=el('div','va-grid3',null,panel);const bySource=group(visits,x=>source(parts(x)[0])),byEntry=group(visits,x=>x.path);const ac=card(agrid,'유입 채널','방문 시작 기준');const cd=detail(ac,'채널별 첫 페이지 · 홍보 캠페인',p=>{table(p,['채널','최초 페이지','방문'],group(visits,x=>JSON.stringify([source(parts(x)[0]),x.path])).map(([key,c])=>{const [s,path]=JSON.parse(key);return [s,title(path),fmt(c)]}));table(p,['캠페인','방문'],group(visits.filter(x=>parts(x)[2]),x=>source(parts(x)[0])+' · '+parts(x)[2]).map(([k,c])=>[k,fmt(c)]))});bars(ac,bySource,n,{click:()=>toggle(cd)});ac.append(cd);note(ac,'앱이 출처를 전달하지 않으면 직접·출처 미확인에 포함됩니다.');
+ const loc=visits.filter(x=>parts(x)[6]==='geo1'),ln=sum(loc),byArea=group(loc,area),geo=card(agrid,'지역별 유입','지역 수집 대상 '+fmt(ln)+'건 / 수집 전 '+fmt(n-ln)+'건');const gd=detail(geo,'도시 · 지역별 채널 · 최초 페이지',p=>{table(p,['지역','국가','도시','방문'],group(loc,x=>JSON.stringify([area(x),parts(x)[3],parts(x)[8]||'도시 미확인'])).map(([k,c])=>[...JSON.parse(k),fmt(c)]));table(p,['지역','채널','첫 페이지','방문'],group(loc,x=>JSON.stringify([area(x),source(parts(x)[0]),x.path])).map(([k,c])=>{const [a,s,path]=JSON.parse(k);return [a,s,title(path),fmt(c)]}));table(p,['지역','모임·행사 진입','방문'],group(loc.filter(x=>section(x.path)==='모임·행사'),x=>JSON.stringify([area(x),x.path])).map(([k,c])=>{const [a,path]=JSON.parse(k);return [a,title(path),fmt(c)]}))});if(ln){let offset=0;const segments=byArea.map(([a,c],i)=>{const start=offset;offset+=c/ln*100;return `${colors[i%colors.length]} ${start}% ${offset}%`});const donut=el('button','va-donut',null,geo);donut.type='button';donut.style.background='conic-gradient('+segments.join(',')+')';donut.setAttribute('aria-label','지역 상세');el('span',null,fmt(ln)+'건',donut);donut.onclick=()=>toggle(gd)}bars(geo,byArea,ln,{click:()=>toggle(gd)});geo.append(gd);note(geo,'접속 IP 기반 추정 지역 · 거주지와 다를 수 있음');
+ const ent=card(agrid,'최초 유입 페이지','방문 시작 기준'),ed=detail(ent,'전체 최초 유입 페이지',p=>table(p,['페이지','방문','비중'],byEntry.map(([path,c])=>[title(path),fmt(c),pct(c,n)])));bars(ent,byEntry.slice(0,7).map(([path,c])=>[title(path),c]),n,{click:()=>toggle(ed)});ent.append(ed);
+ heading(panel,'STEP 02 · EXPLORATION','탐색 분석','어떤 페이지로 이동하고, 어떤 콘텐츠에 관심을 보였는가?');const journey=card(panel,'유입 채널별 방문 경로','채널과 최초 페이지를 선택하면 기록된 다음 페이지를 확인할 수 있습니다.');const channelSelect=el('select','va-select',null,journey);channelSelect.setAttribute('aria-label','유입 채널');const allSources=[...new Set([...bySource.map(x=>x[0]),...arrivals.map(x=>source(parts(x)[1]))])];for(const s of allSources){const o=el('option',null,s,channelSelect);o.value=s}if(allSources.includes(selectedSource))channelSelect.value=selectedSource;const journeyBody=el('div',null,null,journey);function drawJourney(){journeyBody.replaceChildren();selectedSource=channelSelect.value;const s=selectedSource,sv=visits.filter(x=>source(parts(x)[0])===s),sr=arrivals.filter(x=>source(parts(x)[1])===s),entries=group(sv,x=>x.path);el('div','va-source',s?s+' · '+fmt(sum(sv))+'건':'유입 데이터 없음',journeyBody);const arrow=()=>el('div','va-arrow','↓',journeyBody);arrow();const fs=el('div','va-flow',null,journeyBody),next=el('div','va-next',null,journeyBody);function drawNext(path){next.replaceChildren();el('h4',null,title(path)+' → 다음 페이지',next);const nr=sr.filter(x=>{const trail=parts(x)[2];return trail&&trail.split(',').length===1&&trail.split('~')[0]===path});const ng=group(nr,x=>x.path);bars(next,ng.map(([p,c])=>[title(p),c]),0);note(next,'기록된 두 번째 페이지 도달 건수 · 이탈률 또는 개인별 전환율 아님');for(const b of fs.children)b.setAttribute('aria-pressed',String(b.dataset.path===path))}for(const [path,c] of entries){const b=el('button','va-flow-node',null,fs);b.type='button';b.dataset.path=path;el('span',null,title(path),b);el('strong',null,fmt(c)+'건',b);b.onclick=()=>drawNext(path)}if(entries.length)drawNext(entries[0][0]);else note(next,'최초 유입 기록 없음');detail(journeyBody,'선택 채널의 전체 이동 경로',p=>table(p,['관측 이동 경로','도달'],group(sr,x=>JSON.stringify([parts(x)[2],x.path])).map(([k,c])=>{const [trail,path]=JSON.parse(k);return [[s,...(trail?trail.split(',').map(v=>title(v.split('~')[0])):[]),title(path)].join(' → '),fmt(c)]})));}channelSelect.onchange=drawJourney;drawJourney();
+ const exp=el('div','va-grid2',null,panel),content=card(exp,'콘텐츠 관심도','전체 페이지 조회 기준');const contentGroups=group(views,x=>section(x.path));function contentRows(items){const by=group(items,x=>x.path);return by.map(([path,c])=>{const pr=routes.filter(x=>x.path===path),a=tally(pr)[0];return [title(path),fmt(sum(visits.filter(x=>x.path===path))),fmt(c),a?fmt(minimum(pr)/a)+'초':'—',fmt(a)]})}const detailByGroup=new Map;for(const [g,c] of contentGroups){detailByGroup.set(g,detail(content,g+' · '+fmt(c)+'회',p=>table(p,['페이지','최초 유입','조회','평균 확인 시간','시간 측정 진입'],contentRows(views.filter(x=>section(x.path)===g)))))}bars(content,contentGroups,v,{unit:'회',click:g=>toggle(detailByGroup.get(g))});for(const d of detailByGroup.values())content.append(d);note(content,'페이지별 시간은 측정된 진입 건수를 분모로 한 최소 확인 평균입니다.');
+ const time=card(exp,'체류시간 분석','화면이 실제 표시된 시간 · 최소 확인값');const timeK=el('div','va-time-kpis',null,time);for(const [label,val] of [['전체 확인 시간',hasTime?displayDuration(seconds):'—'],['방문당 평균',metricTime(n)],['페이지당 평균',metricTime(covered)]]){const k=el('div','va-small-kpi',null,timeK);el('span',null,label,k);el('strong',null,val,k)}const td=detail(time,'페이지별 체류시간 상세',p=>table(p,['페이지',...thresholds.map(bucket),'최소 평균'],group(routes,x=>x.path).map(([path])=>{const a=routes.filter(x=>x.path===path),t=tally(a);return [title(path),...t.map(fmt),t[0]?fmt(minimum(a)/t[0])+'초':'—']})));bars(time,thresholds.slice(1).map((t,i)=>[bucket(t),at[i+1]]),covered,{unit:'회',color:colors[0],click:()=>toggle(td)});time.append(td);note(time,'시간별 수치는 누적 도달 횟수입니다. 비중 분모는 시간 측정 진입 '+fmt(covered)+'회. 10초 미만은 확인 시간 0초로 계산하며 10분 이후는 추가 측정하지 않습니다.');
+ heading(panel,'STEP 03 · ACTION','행동 분석','방문과 참여에 필요한 정보를 확인하거나 실제 측정 가능한 행동을 했는가?');const act=el('div','va-kpis',null,panel);for(const [label,path] of [['방문 안내 조회','/visit'],['월간 캘린더 조회','/calendar']]){const vv=views.filter(x=>x.path===path);kpi(act,label,fmt(sum(vv))+'회','전체 조회의 '+pct(sum(vv),v),p=>table(p,['날짜','조회'],group(vv,x=>x.day).map(([k,c])=>[k,fmt(c)])))}const action=x=>parts(x)[0];const contact=new Set(['전화 클릭','길찾기 클릭','이메일 클릭','문자 클릭']),subscribe=new Set(['문자 신청 열기','문자 신청 완료']);for(const [label,filter,sub] of [['전화·길찾기·연락',contact,'실제 클릭 집계'],['문자 알림 신청',subscribe,'실제 신청 이벤트 집계']]){const cs=clicks.filter(x=>filter.has(action(x)));kpi(act,label,fmt(sum(cs))+'건',sub,p=>{table(p,['행동','페이지','클릭'],group(cs,x=>JSON.stringify([action(x),x.path])).map(([k,c])=>{const [a,path]=JSON.parse(k);return [a,title(path),fmt(c)]}));table(p,['유입 채널','행동','클릭'],group(cs,x=>JSON.stringify([source(parts(x)[1]),action(x)])).map(([k,c])=>[...JSON.parse(k),fmt(c)]))})}note(panel,'예약·모임 신청 및 오프라인 방문 완료는 현재 미측정입니다. 문자 알림 신청은 모임 신청과 구분합니다.');detail(panel,'전체 클릭 · 페이지 사이 이동 · 접속 기기 상세',p=>{table(p,['페이지','클릭 행동','건수'],group(clicks,x=>JSON.stringify([x.path,action(x)])).map(([k,c])=>{const [path,a]=JSON.parse(k);return [title(path),a.replace(/^(메뉴|링크) (\/.*)$/,(_,a,b)=>a+' '+title(b)),fmt(c)]}));table(p,['이동 전','이동 후','건수'],group(rows.filter(x=>x.kind==='transition'&&parts(x)[0]!=='route'),x=>JSON.stringify([x.path,x.detail])).map(([k,c])=>[...JSON.parse(k).map(title),fmt(c)]));table(p,['접속 기기','조회'],group(views.filter(x=>parts(x).length>=5),x=>parts(x)[4]).map(([k,c])=>[k,fmt(c)]));table(p,['접속 국가','조회'],group(views.filter(x=>parts(x).length>=5),x=>parts(x)[3]).map(([k,c])=>[k,fmt(c)]))});
 }
-function block(label){text('h3',label);const el=document.createElement('div');el.id='block-'+panel.children.length;panel.append(el);return el.id}
-function listing(label,rows,head){table(block(label),rows,head)}
-function cards(entries){const id=block('주요 지표');$(id).className='metrics';metrics(id,entries)}
-const regions=['제주','국내 타지역','해외','미확인'];
-const koreanRegions=new Set('11 26 27 28 29 30 31 41 42 43 44 45 46 47 48 50 51 52'.split(' '));
-function visitRegion(country,region,city){
- if(country==='미확인'||!country||['XX','ZZ'].includes(country))return '미확인';
- if(country!=='KR')return '해외';
- if(region==='49')return '제주';
- if(koreanRegions.has(region))return '국내 타지역';
- return /^(?:jeju(?:[- ]si| city)?|cheju(?:[- ]si)?|seogwipo(?:[- ]si)?|제주(?:시)?|서귀포(?:시)?)$/i.test(city)?'제주':'미확인';
-}
-function showLocations(visits,views){
- text('p','방문 시작 건수 기준입니다. 접속 IP로 추정한 지역이며, 모바일 통신망이나 VPN에 따라 실제 위치와 다를 수 있습니다. 거주자와 관광객은 구분할 수 없습니다.');
- const located=[];
- for(const row of visits){
-  const [source,,,country,,,version,region,city]=row.detail.split('|');
-  if(version==='geo1')located.push({...row,source,country,region,city,area:visitRegion(country,region,city)});
- }
- const measured=sum(located),uncollected=sum(visits)-measured;
- text('p','지역 집계 대상 '+fmt(measured)+'건 · 지역 수집 전 방문 시작 '+fmt(uncollected)+'건. 방문 시작 측정 도입 전의 조회수는 지역 집계 범위에서 제외됩니다.');
- if(!measured){
-  text('p',uncollected||views.length?'선택 기간에 지역 수집 기록이 없습니다.':'선택 기간에 집계된 방문이 없습니다.');
-  return;
- }
- const byArea=new Map(groups(located,r=>r.area));
- const percent=new Intl.NumberFormat('ko-KR',{style:'percent',maximumFractionDigits:1});
- cards(regions.map(area=>{
-  const count=byArea.get(area)||0;
-  return [area,fmt(count)+'건 ('+percent.format(count/measured)+')'];
- }));
- function breakdown(label,items,key,head){
-  listing(label,groups(items,r=>JSON.stringify(key(r))).map(([k,n])=>[...JSON.parse(k),fmt(n)]),[...head,'방문 건수']);
- }
- breakdown('도시별 방문',located,r=>[r.area,r.country,r.city||'도시 미확인'],['지역','국가 코드','도시']);
- breakdown('지역·도시별 최초 유입 채널',located,r=>[r.area,r.country,r.city||'도시 미확인',r.source],['지역','국가 코드','도시','채널']);
- breakdown('지역별 첫 페이지',located,r=>[r.area,title(r.path)],['지역','첫 페이지']);
- breakdown('지역별 모임·행사 진입',located.filter(r=>r.path==='/news'||r.path.startsWith('/news/')),r=>[r.area,title(r.path)],['지역','첫 페이지']);
-}
-function render(){
- panel.replaceChildren();text('h2',active);
- for(const b of $('tabs').children)b.setAttribute('aria-pressed',String(b.textContent===active));
- if(!data){text('p','자체 통계 조회 실패');return}
- const today=dateKey(0),dom=Number(today.slice(-2)),weekday=(new Date(today+'T00:00:00Z').getUTCDay()+6)%7;
- let span=({week:weekday+1,month:dom,'30':30,'7':7})[period.value]||1;
- let offset=period.value==='yesterday'?1:0;
- if(period.value==='previousMonth'){offset=dom;span=Number(dateKey(offset).slice(-2))}
- const min=dateKey(offset+span-1),max=dateKey(offset);
- const rows=data.counts.filter(r=>r.day>=min&&r.day<=max);
- const views=rows.filter(r=>r.kind==='page_view'),visits=views.filter(r=>r.detail.split('|')[5]==='start');
- const measured=views.filter(r=>['start','continue'].includes(r.detail.split('|')[5]));
- const clicks=rows.filter(r=>r.kind==='click'), action=r=>r.detail.split('|')[0];
- const conversions=clicks.filter(r=>['전화 클릭','길찾기 클릭','문자 클릭','문자 신청 열기','문자 신청 완료'].includes(action(r)));
- const routes=rows.filter(r=>r.kind==='transition'&&r.detail.startsWith('route|'));
- const channel=r=>r.detail.split('|')[0];
- const pageList=(label,items)=>listing(label,groups(items,r=>r.path).map(([k,n])=>[title(k),fmt(n)]),['페이지','조회수']);
- const count=(measured.length||max>'2026-11-25')?fmt(sum(visits)):'측정 자료 없음';
- text('p',min+' ~ '+max+' · 한국 시간');
- if(active==='종합 현황'){
-  cards([['방문 건수',count],['전체 페이지 조회',fmt(sum(views))],['모임·행사 상세 조회',fmt(sum(views.filter(r=>r.path.startsWith('/news/'))))],['길찾기 클릭',fmt(sum(clicks.filter(r=>action(r)==='길찾기 클릭')))]]);
-  const visitDays=new Map(groups(visits,r=>r.day)),viewDays=new Map(groups(views,r=>r.day)),days=new Set(measured.map(r=>r.day));
-  listing('일별 방문과 페이지 조회',Array.from({length:span},(_,i)=>{const day=dateKey(offset+i);return [day,(days.has(day)||day>'2026-11-25')?fmt(visitDays.get(day)||0):'—',fmt(viewDays.get(day)||0)]}),['날짜','방문 건수','조회수']);
-  listing('주요 행동',groups(conversions,action));
-  const classified=views.filter(r=>r.detail.split('|').length>=5);
-  listing('접속 국가',groups(classified,r=>r.detail.split('|')[3]),['국가 코드','조회수']);
-  listing('접속 기기',groups(classified,r=>r.detail.split('|')[4]),['기기','조회수']);
- }else if(active==='유입 분석'){
-  listing('최초 유입 채널',groups(visits,channel),['채널','방문 건수']);
-  listing('채널별 첫 페이지',groups(visits,r=>channel(r)+' → '+title(r.path)),['유입 → 첫 페이지','방문 건수']);
-  listing('홍보 캠페인 · 소재',groups(visits.filter(r=>r.detail.split('|')[2]),r=>channel(r)+' · '+r.detail.split('|')[2]));
-  listing('유입 후 주요 행동',groups(conversions.filter(r=>r.detail.includes('|')),r=>r.detail.split('|')[1]+' → '+title(r.path)+' · '+action(r)));
-  text('p','UTM 출처를 우선합니다. 이전 사이트가 출처를 전달하지 않으면 직접·확인 불가에 포함합니다.');
- }else if(active==='지역 분석'){
-  showLocations(visits,views);
- }else if(active==='콘텐츠 분석'){
-  pageList('전체 페이지',views);
-  for(const [prefix,label] of [['/news/','모임·행사'],['/programs/','운영 프로그램'],['/books/','추천 도서']])pageList(label,views.filter(r=>r.path.startsWith(prefix)));
-  listing('페이지별 화면 표시시간',groups(routes,r=>r.path).map(([path])=>{
-   const samples=routes.filter(r=>r.path===path),at=n=>sum(samples.filter(r=>r.detail.split('|')[3]===String(n)));
-   return [title(path),...([0,10,30,60,120,300,600].map(at))];
-  }),['페이지','진입','10초 이상','30초 이상','1분 이상','2분 이상','5분 이상','10분 이상']);
- }else{
-  const journeys=r=>{
-   const [,source,trail]=r.detail.split('|');
-   const steps=trail?trail.split(',').map(step=>{const [path,n]=step.split('~');return title(path)+' ('+(n==='0'?'10초 미만':n+'초 이상')+')'}):[];
-   return [source,...steps,title(r.path)].join(' → ');
-  };
-  const byRoute=new Map();
-  for(const row of routes){
-   const label=journeys(row),threshold=row.detail.split('|')[3];
-   if(!byRoute.has(label))byRoute.set(label,{});
-   const buckets=byRoute.get(label);buckets[threshold]=(buckets[threshold]||0)+Number(row.event_count);
-  }
-  const ordered=[...byRoute].sort((a,b)=>(b[1][0]||0)-(a[1][0]||0));
-  listing('유입 채널과 이동 경로',ordered.map(([label,b])=>[label,...[0,10,30,60,120,300,600].map(n=>b[n]||0)]),['최초 유입 → 직전 경로 → 현재 페이지','도달','10초 이상','30초 이상','1분 이상','2분 이상','5분 이상','10분 이상']);
-  text('p','시간 열은 해당 경로의 마지막 페이지에서 기준 시간 이상 화면이 보인 횟수입니다.');
-  listing('페이지 사이 이동',groups(rows.filter(r=>r.kind==='transition'&&!r.detail.startsWith('route|')),r=>title(r.path)+' → '+title(r.detail)));
-  listing('클릭한 위치와 행동',groups(clicks,r=>title(r.path)+' · '+action(r).replace(/^(메뉴|링크) (\/.*)$/,(_,a,b)=>a+' '+title(b))));
-  text('p','같은 탭에서 관측한 경로를 합산합니다. 긴 경로는 최근 구간으로 표시합니다. 30분간 활동이 없으면 다음 활동부터 새 방문입니다. 시간은 화면이 보인 구간의 추정치이며 마지막 페이지도 포함합니다.');
- }
-}
-async function load(){
- const run=++generation;$('status').textContent='조회 중…';$('reload').disabled=true;
- try{const token=await session.token();
-  const result=await api('/api/visit-analytics',token);
-  if(run!==generation)return;
-  data=result;
-  $('reports').hidden=false;$('signin').hidden=true;$('logout').hidden=false;$('reload').hidden=false;render();
-  $('status').textContent='조회 완료';
- }catch(e){if(run!==generation)return;if(![401,403].includes(e.status)){data=null;render();$('reports').hidden=false;$('reload').hidden=false;$('status').textContent='자체 통계 조회 실패';return}$('reports').hidden=true;$('signin').hidden=false;$('status').textContent=e.message}
- finally{if(run===generation)$('reload').disabled=false}
-}
-for(const name of tabs){const b=text('button',name,$('tabs'));b.onclick=()=>{active=name;render()}}
-period.onchange=load;$('reload').onclick=load;$('logout').onclick=()=>{++generation;session.clear();location.reload()};
-if(session.read())load();else $('signin').hidden=false;
+async function load(){const run=++generation,r=range();if(!r.all&&(!r.from||!r.to||r.from>r.to||r.to>dateKey())){$('status').textContent='조회 기간을 올바르게 선택하세요.';data=null;panel.replaceChildren();return}$('status').textContent='조회 중…';$('reload').disabled=true;try{const token=await session.token(),params=new URLSearchParams(r.all?{range:'all'}:r),resp=await fetch('/api/visit-analytics?'+params,{headers:{Authorization:'Bearer '+token},cache:'no-store'}),x=await resp.json().catch(()=>({}));if(!resp.ok)throw Object.assign(Error(x.error||'조회 오류'),{status:resp.status});if(run!==generation)return;data=x;$('reports').hidden=false;$('signin').hidden=true;$('logout').hidden=false;$('reload').hidden=false;render();$('status').textContent='조회 완료'}catch(e){if(run!==generation)return;data=null;panel.replaceChildren();if([401,403].includes(e.status)){$('reports').hidden=true;$('signin').hidden=false}else{$('reports').hidden=false;$('reload').hidden=false}$('status').textContent=e.message||'조회 실패'}finally{if(run===generation)$('reload').disabled=false}}
+period.onchange=()=>{$('va-custom').hidden=period.value!=='custom';if(period.value!=='custom')load()};$('va-apply').onclick=load;$('reload').onclick=load;$('logout').onclick=()=>{++generation;session.clear();location.reload()};$('va-from').max=$('va-to').max=dateKey();$('va-from').value=dateKey(6);$('va-to').value=dateKey();if(session.read())load();else $('signin').hidden=false;
 })();
