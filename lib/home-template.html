@@ -1319,7 +1319,11 @@ strong,b{font-weight:700}
   translate(false);
   const first=slides[1].querySelector('img');
   const afterFirst=()=>requestAnimationFrame(()=>requestAnimationFrame(prepareNeighbors));
-  first.decode().then(afterFirst,afterFirst);
+  const revealFirst=()=>{slides[1].classList.add('kv-decoded');afterFirst();};
+  first.decode().then(revealFirst,()=>{
+    if(first.complete)revealFirst();
+    else{first.addEventListener('load',()=>first.decode().then(revealFirst,revealFirst),{once:true});first.addEventListener('error',revealFirst,{once:true});}
+  });
 
 })();
 </script>
