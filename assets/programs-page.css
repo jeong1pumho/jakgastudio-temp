@@ -64,3 +64,13 @@
 /* Balance the space above and below the rental-case divider. */
 .program-editorial-grid + .program-cases{margin-top:92px}
 @media(max-width:800px){.program-editorial-grid + .program-cases{margin-top:60px}}
+
+/* Mobile rental detail: title and description precede the existing case cards. */
+@media(max-width:650px){
+  .program-editorial-grid + .program-cases{grid-template-areas:"title" "description" "cards" "action";row-gap:0}
+  .program-editorial-grid + .program-cases > .program-cases-intro{display:contents}
+  .program-editorial-grid + .program-cases > .program-cases-intro > h2{grid-area:title}
+  .program-editorial-grid + .program-cases > .program-cases-intro > p{grid-area:description}
+  .program-editorial-grid + .program-cases > .program-case-list{grid-area:cards;margin-bottom:36px}
+  .program-editorial-grid + .program-cases > .program-cases-intro > .program-button{grid-area:action;justify-self:start}
+}
