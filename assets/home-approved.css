@@ -139,3 +139,35 @@ body{padding-top:84px}#kv-hero.carousel-keyvisual{height:calc(100svh - 84px)}.pa
 .post-title ~ .event-tags .event-tag,
 .post-title ~ .event-owner,
 .post-title ~ .rental-link p{font-size:16px}
+
+/* Mobile reading defaults: approved 16px for descriptive copy only.
+   Preserve headings, controls, calendar cells, metadata and authored sizes. */
+@media(max-width:760px){
+  #brand-story .brand-visual-copy p,
+  #brand-story .brand-visual-copy .brand-visual-sign,
+  .home-section .home-intro,
+  .home-section .home-recommendation,
+  #recommended-books:has(>.books-page-heading) .home-recommendation,
+  .home-section .home-calendar-note,
+  .home-section .home-programs-intro,
+  .home-program-card .home-program-card-content p,
+  .home-links-two article>p:not(.home-eyebrow),
+  .books-page-heading .books-page-intro,
+  .subpage-heading .subpage-intro,
+  .program-detail-page .program-editorial-header p.subpage-intro,
+  .space-page .author-editorial-intro p:not(.author-editorial-lead),
+  .space-page .author-editorial-prose p,
+  .space-page .author-editorial-book p:not(.author-editorial-meta),
+  .space-page .author-programs p,
+  .news-list .news-subscribe p,
+  .programs-page .program-cases-intro p,
+  #schedule p.sc-intro,
+  #schedule .sc-info,
+  #schedule .sc-notice,
+  #schedule .sc-selected-note,
+  #schedule .sc-detail-lunch,
+  #schedule .sc-closed-detail{font-size:16px}
+}
+@media(max-width:700px){
+  #kv-hero .kv-description{font-size:16px}
+}
