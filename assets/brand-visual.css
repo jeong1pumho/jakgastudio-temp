@@ -36,4 +36,6 @@
  #brand-story .brand-type-char.is-current::after{content:'';position:absolute;right:-2px;top:.12em;height:.9em;border-right:1px solid currentColor}
 }
 
-@media(max-width:760px){#brand-story .brand-visual{background-position:80% center}}
+@media(max-width:760px){
+ #brand-story .brand-visual{background-image:url('/assets/brand-bookshop-reaching-mobile-20261208.webp')}
+}
