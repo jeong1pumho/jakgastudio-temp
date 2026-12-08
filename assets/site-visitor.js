@@ -21,17 +21,26 @@ function emit(kind,path,detail,campaign='',visit=''){
   referrerPolicy:'no-referrer',keepalive:true,body:JSON.stringify({kind,path,detail,campaign,visit,entry:kind==='click'&&ctx?ctx.source:undefined})}).catch(()=>{});
 }
 const params=new URLSearchParams(location.search);
-const sourceNames={instagram:'Instagram',naver:'Naver',google:'Google',threads:'Threads',kakao:'Kakao'};
+const sourceNames={instagram:'Instagram',naver:'Naver',google:'Google',threads:'Threads',kakao:'Kakao',daangn:'Daangn'};
 let previous;
 try{previous=new URL(document.referrer)}catch{}
 function source(){
  const channel=params.get('utm_source')?.toLowerCase();
+ const medium=params.get('utm_medium')?.toLowerCase();
+ const h=previous?.hostname||'', match=d=>h===d||h.endsWith('.'+d);
+ const naver=()=>match('search.naver.com')?'NaverSearch':match('map.naver.com')||match('place.naver.com')?'NaverPlace':match('blog.naver.com')?'NaverBlog':'Naver';
+ if(channel==='naver'){
+  if(medium==='place')return 'NaverPlace';
+  if(medium==='blog')return 'NaverBlog';
+  if(medium==='search')return 'NaverSearch';
+  return naver();
+ }
  if(Object.hasOwn(sourceNames,channel))return sourceNames[channel];
  if(!previous)return '직접·확인 불가';
  if(previous.origin===location.origin)return '사이트 내부';
- const h=previous.hostname;
- for(const [domain,label] of [['instagram.com','Instagram'],['naver.com','Naver'],['naver.me','Naver'],['threads.com','Threads'],['threads.net','Threads'],['google.com','Google'],['google.co.kr','Google'],['kakao.com','Kakao']]){
-  if(h===domain||h.endsWith('.'+domain))return label;
+ if(match('naver.com')||match('naver.me'))return naver();
+ for(const [domain,label] of [['instagram.com','Instagram'],['threads.com','Threads'],['threads.net','Threads'],['google.com','Google'],['google.co.kr','Google'],['kakao.com','Kakao'],['daangn.com','Daangn'],['karrotmarket.com','Daangn']]){
+  if(match(domain))return label;
  }
  return '기타 외부';
 }
