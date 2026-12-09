@@ -40,7 +40,7 @@
   const addFree=(start,end)=>{
     for(const [windowStart,windowEnd] of [[540,720],[780,1020]]){
       const a=Math.max(start,windowStart),b=Math.min(end,windowEnd);
-      if(a<b)free.push({category:'free',title:'자유롭게 책 읽고 글쓰기',start_time:toTime(a),end_time:toTime(b)});
+      if(a<b)free.push({category:'free',title:'이호테우 책방인 작가작업실 JEJU를 자유롭게 투어하실 수 있습니다',start_time:toTime(a),end_time:toTime(b)});
     }
   };
   for(const e of events){
@@ -54,7 +54,7 @@
   const wholeDay=free.length===2 &&
    free[0].start_time==='09:00'&&free[0].end_time==='12:00'&&
    free[1].start_time==='13:00'&&free[1].end_time==='17:00';
-  const displayFree=wholeDay?[{category:'free',title:'자유롭게 책 읽고 글쓰기',start_time:'09:00',end_time:'17:00',lunch_excluded:true}]:free;
+  const displayFree=wholeDay?[{category:'free',title:'이호테우 책방인 작가작업실 JEJU를 자유롭게 투어하실 수 있습니다',start_time:'09:00',end_time:'17:00',lunch_excluded:true}]:free;
   return {closed:false,events:[...events,...displayFree].sort((a,b)=>a.start_time.localeCompare(b.start_time))};
  }
  function setState(message,isError=false){
