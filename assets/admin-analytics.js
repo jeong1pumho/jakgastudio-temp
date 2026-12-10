@@ -25,7 +25,7 @@ function bars(p,rows,den,opts={}){if(!rows.length){note(p,'집계된 데이터�
 function heading(p,n,title,desc){const h=el('div','va-step',null,p);el('span','va-eyebrow',n,h);el('h2',null,title,h);note(h,desc)}
 function kpi(p,label,value,sub,build){const b=el('article','va-kpi',null,p),btn=el('button','va-kpi-button',null,b);btn.type='button';el('span',null,label,btn);el('strong',null,value,btn);el('small',null,sub||'',btn);const d=detail(b,'상세 보기',build);btn.onclick=()=>toggle(d)}
 function range(){const today=dateKey(),dom=Number(today.slice(-2)),week=(new Date(today+'T00:00:00Z').getUTCDay()+6)%7;switch(period.value){case 'all':return {all:true};case 'custom':return {from:$('va-from').value,to:$('va-to').value};case 'today':return {from:today,to:today};case 'yesterday':return {from:dateKey(1),to:dateKey(1)};case 'week':return {from:dateKey(week),to:today};case 'month':return {from:dateKey(dom-1),to:today};case 'previousMonth':{const to=dateKey(dom);return {from:to.slice(0,8)+'01',to}}default:return {from:dateKey(Number(period.value)-1),to:today}}}
-let generation=0,data=null,selectedSource='',trafficFilter='customer';
+let generation=0,data=null,selectedSource='',trafficFilter='human';
 const strategy=window.JAKVisitStrategy;
 const title=p=>data?.titles?.[p]||names[p]||p;
 const trafficLabels={human:'일반 브라우저 추정',bot:'봇 표방',suspected_bot:'자동화 의심',unknown:'미분류'};
@@ -41,25 +41,32 @@ function partitionTraffic(totals,classified){
  return result;
 }
 function renderTrafficFilter(parent,all){
- const b=card(parent,'방문 유형','서버 User-Agent 기반 추정 · 기존 기록은 미분류');
- const visits=all.filter(x=>x.kind==='page_view'&&parts(x)[5]==='start');
- const counts=new Map(group(visits,x=>x.traffic_type));
- const total=sum(visits),wrap=el('div','va-time-kpis',null,b);
- for(const [label,n] of [['전체 방문',total],...Object.entries(trafficLabels).map(([k,v])=>[v,counts.get(k)||0])]){
- const k=el('div','va-small-kpi',null,wrap);el('span',null,label,k);el('strong',null,fmt(n)+'건',k);}
- const label=el('label',null,'분석 범위 ',b),select=el('select',null,null,label);
- const opts=[['customer','일반 추정 + 미분류'],['all','전체'],['human','일반 브라우저 추정'],['bot','봇 표방'],['suspected_bot','자동화 의심'],['unknown','미분류']];
- for(const [v,t] of opts){const o=el('option',null,t,select);o.value=v;}select.value=trafficFilter;select.onchange=()=>{trafficFilter=select.value;selectedSource='';render();};
- note(b,'일반 브라우저 추정은 실제 사람임을 보증하지 않습니다. 봇 표방은 User-Agent에 이름을 밝힌 경우이며 공식 사업자 확인은 아닙니다. 미분류에는 기존 기록과 정보 부족 방문이 포함됩니다.');
- if(trafficFilter!=='all')note(b,'분류 기준 변경에 따른 왜곡을 방지하기 위해 유형 필터 사용 시 이전 기간 비교를 생략합니다.');
+ const b=card(parent,'분석 범위');
+ const label=el('label',null,'방문 유형 ',b),select=el('select',null,null,label);
+ const opts=[['human','일반 방문 (브라우저 추정)'],['bot','봇 표방'],['suspected_bot','자동화 의심 · 이상 트래픽'],['unknown','미분류'],['all','전체 방문']];
+ for(const [v,t] of opts){const o=el('option',null,t,select);o.value=v;}
+ select.value=trafficFilter;select.onchange=()=>{trafficFilter=select.value;selectedSource='';render();};
+ if(trafficFilter==='human'){
+  note(b,'일반 브라우저로 추정된 방문만 표시합니다. 분류 도입 이전 기록은 미분류에서 확인할 수 있습니다.');
+  if(!all.some(x=>x.kind==='page_view'&&parts(x)[5]==='start'&&x.traffic_type==='human'))note(b,'선택 기간에 일반 방문으로 분류된 방문 시작 기록이 없습니다. 실제 방문자가 없었다는 의미는 아닙니다.');
+ }else if(trafficFilter==='all'){
+  const visits=all.filter(x=>x.kind==='page_view'&&parts(x)[5]==='start');
+  const counts=new Map(group(visits,x=>x.traffic_type));
+  const wrap=el('div','va-time-kpis',null,b);
+  for(const [kind,title] of Object.entries(trafficLabels)){const k=el('div','va-small-kpi',null,wrap);el('span',null,title,k);el('strong',null,fmt(counts.get(kind)||0)+'건',k);}
+  note(b,'모든 방문 유형과 미분류 기록을 포함합니다.');
+ }else if(trafficFilter==='bot')note(b,'User-Agent에 봇 명칭을 표방한 방문입니다. 공식 사업자 여부가 검증된 것은 아닙니다.');
+ else if(trafficFilter==='suspected_bot')note(b,'자동화 도구 신호가 있는 방문과 하단의 별도 이상 유입 패턴을 확인합니다. 이상 패턴은 개별 방문 유형을 확정하지 않습니다.');
+ else note(b,'분류 도입 이전 기록과 판별 정보 부족 방문만 표시합니다.');
+ if(trafficFilter!=='all')note(b,'유형별 수집 기준의 차이로 이전 기간 비교는 생략합니다.');
 }
-function render(){panel.replaceChildren();if(!data)return;const r=data.range||range(),raw=data.counts||[],classified=partitionTraffic(raw,data.classifiedCounts),rows=trafficFilter==='all'?raw:classified.filter(x=>trafficFilter==='customer'?['human','unknown'].includes(x.traffic_type):x.traffic_type===trafficFilter),min=r.from||raw.reduce((a,b)=>a<b.day?a:b.day,dateKey()),max=r.to||dateKey();
+function render(){panel.replaceChildren();if(!data)return;const r=data.range||range(),raw=data.counts||[],classified=partitionTraffic(raw,data.classifiedCounts),rows=trafficFilter==='all'?raw:classified.filter(x=>x.traffic_type===trafficFilter),min=r.from||raw.reduce((a,b)=>a<b.day?a:b.day,dateKey()),max=r.to||dateKey();
  renderTrafficFilter(panel,classified);
  const views=rows.filter(r=>r.kind==='page_view'),measured=views.filter(r=>['start','continue'].includes(parts(r)[5])),visits=measured.filter(r=>parts(r)[5]==='start'),routes=rows.filter(r=>r.kind==='transition'&&parts(r)[0]==='route'),arrivals=routes.filter(r=>parts(r)[3]==='0'),clicks=rows.filter(r=>r.kind==='click'),n=sum(visits),v=sum(views),mv=sum(measured),at=tally(routes),seconds=minimum(routes),covered=at[0],legacy=v-mv,hasVisits=max>=launch,hasTime=covered>0;
  const metricTime=(den)=>hasTime&&den?fmt(seconds/den)+'초':'—',displayDuration=s=>s>=60?fmt(s/60)+'분':fmt(s)+'초';
  note(panel,min+' ~ '+max+' · 한국 시간 · 운영 환경별 자체 집계');if(legacy)note(panel,'방문 시작 측정 이전 조회 '+fmt(legacy)+'회는 방문당 지표에서 제외합니다.');if(covered!==mv)note(panel,'시간 측정 진입 '+fmt(covered)+'회 / 방문 측정 대상 조회 '+fmt(mv)+'회. 수집 누락·기간 경계로 차이가 날 수 있습니다.');
  const kp=el('div','va-kpis',null,panel);kpi(kp,'총 방문',hasVisits?fmt(n)+'건':'—','방문 시작 기준',p=>table(p,['일자','방문'],group(visits,x=>x.day).sort((a,b)=>b[0].localeCompare(a[0])).map(([d,c])=>[d,fmt(c)])));kpi(kp,'페이지 조회',fmt(v)+'회','선택 기간 전체',p=>table(p,['페이지','조회'],group(views,x=>x.path).map(([path,c])=>[title(path),fmt(c)])));kpi(kp,'방문당 페이지 조회',n?new Intl.NumberFormat('ko-KR',{maximumFractionDigits:2,minimumFractionDigits:2}).format(mv/n)+'회':'—','방문 측정 대상 조회 기준',p=>note(p,'측정 대상 조회 '+fmt(mv)+'회 ÷ 방문 시작 '+fmt(n)+'건. 방문자가 아닌 집계 건수입니다.'));kpi(kp,'방문당 확인 체류시간',metricTime(n),'최소 확인값',p=>note(p,'최소 확인 시간 '+displayDuration(seconds)+' ÷ 방문 시작 '+fmt(n)+'건. 실제 시간은 더 길 수 있으며 기간 경계에서 방문과 조회의 모집단이 다를 수 있습니다.'));
- strategy.render({parent:panel,allRows:trafficFilter==='all'?(data.allRows||rows):rows,range:trafficFilter==='all'?r:{...r,all:true},today:data.today||dateKey(),helpers:{el,note,table,detail,card,parts,group,sum,tally,minimum,source,area,section,title}});
+ strategy.render({parent:panel,allRows:trafficFilter==='all'?(data.allRows||rows):rows,range:trafficFilter==='all'?r:{...r,all:true,trafficFiltered:true},today:data.today||dateKey(),helpers:{el,note,table,detail,card,parts,group,sum,tally,minimum,source,area,section,title}});
  const daily=card(panel,'일별 방문 추이','막대를 선택하면 해당 날짜의 상세 정보를 확인할 수 있습니다.');const vm=new Map(group(visits,x=>x.day)),pm=new Map(group(views,x=>x.day)),days=[];for(let t=Date.parse(min+'T00:00:00Z'),end=Date.parse(max+'T00:00:00Z');t<=end&&days.length<50000;t+=86400000)days.push(new Date(t).toISOString().slice(0,10));const chart=el('div','va-daily',null,daily),maxDay=Math.max(1,...vm.values());const ddetail=detail(daily,'일별 상세 데이터',p=>table(p,['날짜','방문','조회'],days.slice().reverse().map(d=>[d,d<launch?'—':fmt(vm.get(d)||0),fmt(pm.get(d)||0)])));const selected=el('p','muted',null,daily);for(const d of days){const val=vm.get(d)||0,b=el('button','va-day',null,chart);b.type='button';b.title=d+' · 방문 '+(d<launch?'미측정':fmt(val))+' · 조회 '+fmt(pm.get(d)||0);b.setAttribute('aria-label',b.title);const col=el('span','va-day-col',null,b),f=el('span','va-day-fill',null,col);f.style.height=(val/maxDay*100)+'%';el('span','va-day-label',d.slice(5),b);b.onclick=()=>{selected.textContent=b.title;ddetail.open=true}};
  heading(panel,'STEP 01 · ACQUISITION','유입 분석','어디에서, 어느 지역에서, 어떤 페이지로 들어왔는가?');const agrid=el('div','va-grid3',null,panel);const bySource=group(visits,x=>source(parts(x)[0])),byEntry=group(visits,x=>x.path);const ac=card(agrid,'유입 채널','방문 시작 기준');const cd=detail(ac,'채널별 첫 페이지 · 홍보 캠페인',p=>{table(p,['채널','최초 페이지','방문'],group(visits,x=>JSON.stringify([source(parts(x)[0]),x.path])).map(([key,c])=>{const [s,path]=JSON.parse(key);return [s,title(path),fmt(c)]}));table(p,['캠페인','방문'],group(visits.filter(x=>parts(x)[2]),x=>source(parts(x)[0])+' · '+parts(x)[2]).map(([k,c])=>[k,fmt(c)]))});bars(ac,bySource,n,{click:()=>toggle(cd)});ac.append(cd);note(ac,'앱이 출처를 전달하지 않으면 직접·출처 미확인에 포함됩니다. 기존 네이버 및 세부 출처가 불명확한 네이버 유입은 네이버(세부 미확인)으로 유지합니다. 네이버 플레이스·블로그 및 당근은 전용 UTM 링크를 권장합니다.');
  const loc=visits.filter(x=>parts(x)[6]==='geo1'),ln=sum(loc),byArea=group(loc,area),geo=card(agrid,'지역별 유입','지역 수집 대상 '+fmt(ln)+'건 / 수집 전 '+fmt(n-ln)+'건');const gd=detail(geo,'도시 · 지역별 채널 · 최초 페이지',p=>{table(p,['지역','국가','도시','방문'],group(loc,x=>JSON.stringify([area(x),parts(x)[3],parts(x)[8]||'도시 미확인'])).map(([k,c])=>[...JSON.parse(k),fmt(c)]));table(p,['지역','채널','첫 페이지','방문'],group(loc,x=>JSON.stringify([area(x),source(parts(x)[0]),x.path])).map(([k,c])=>{const [a,s,path]=JSON.parse(k);return [a,s,title(path),fmt(c)]}));table(p,['지역','모임·행사 진입','방문'],group(loc.filter(x=>section(x.path)==='모임·행사'),x=>JSON.stringify([area(x),x.path])).map(([k,c])=>{const [a,path]=JSON.parse(k);return [a,title(path),fmt(c)]}))});if(ln){let offset=0;const segments=byArea.map(([a,c],i)=>{const start=offset;offset+=c/ln*100;return `${colors[i%colors.length]} ${start}% ${offset}%`});const donut=el('button','va-donut',null,geo);donut.type='button';donut.style.background='conic-gradient('+segments.join(',')+')';donut.setAttribute('aria-label','지역 상세');el('span',null,fmt(ln)+'건',donut);donut.onclick=()=>toggle(gd)}bars(geo,byArea,ln,{click:()=>toggle(gd)});geo.append(gd);note(geo,'접속 IP 기반 추정 지역 · 거주지와 다를 수 있음');
@@ -68,11 +75,13 @@ function render(){panel.replaceChildren();if(!data)return;const r=data.range||ra
  const exp=el('div','va-grid2',null,panel),content=card(exp,'콘텐츠 관심도','전체 페이지 조회 기준');const contentGroups=group(views,x=>section(x.path));function contentRows(items){const by=group(items,x=>x.path);return by.map(([path,c])=>{const pr=routes.filter(x=>x.path===path),a=tally(pr)[0];return [title(path),fmt(sum(visits.filter(x=>x.path===path))),fmt(c),a?fmt(minimum(pr)/a)+'초':'—',fmt(a)]})}const detailByGroup=new Map;for(const [g,c] of contentGroups){detailByGroup.set(g,detail(content,g+' · '+fmt(c)+'회',p=>table(p,['페이지','최초 유입','조회','평균 확인 시간','시간 측정 진입'],contentRows(views.filter(x=>section(x.path)===g)))))}bars(content,contentGroups,v,{unit:'회',click:g=>toggle(detailByGroup.get(g))});for(const d of detailByGroup.values())content.append(d);note(content,'페이지별 시간은 측정된 진입 건수를 분모로 한 최소 확인 평균입니다.');
  const time=card(exp,'체류시간 분석','화면이 실제 표시된 시간 · 최소 확인값');const timeK=el('div','va-time-kpis',null,time);for(const [label,val] of [['전체 확인 시간',hasTime?displayDuration(seconds):'—'],['방문당 평균',metricTime(n)],['페이지당 평균',metricTime(covered)]]){const k=el('div','va-small-kpi',null,timeK);el('span',null,label,k);el('strong',null,val,k)}const td=detail(time,'페이지별 체류시간 상세',p=>table(p,['페이지',...thresholds.map(bucket),'최소 평균'],group(routes,x=>x.path).map(([path])=>{const a=routes.filter(x=>x.path===path),t=tally(a);return [title(path),...t.map(fmt),t[0]?fmt(minimum(a)/t[0])+'초':'—']})));bars(time,thresholds.slice(1).map((t,i)=>[bucket(t),at[i+1]]),covered,{unit:'회',color:colors[0],click:()=>toggle(td)});time.append(td);note(time,'시간별 수치는 누적 도달 횟수입니다. 비중 분모는 시간 측정 진입 '+fmt(covered)+'회. 10초 미만은 확인 시간 0초로 계산하며 10분 이후는 추가 측정하지 않습니다.');
  heading(panel,'STEP 03 · ACTION','행동 분석','방문과 참여에 필요한 정보를 확인하거나 실제 측정 가능한 행동을 했는가?');const act=el('div','va-kpis',null,panel);for(const [label,path] of [['방문 안내 조회','/visit'],['월간 캘린더 조회','/calendar']]){const vv=views.filter(x=>x.path===path);kpi(act,label,fmt(sum(vv))+'회','전체 조회의 '+pct(sum(vv),v),p=>table(p,['날짜','조회'],group(vv,x=>x.day).map(([k,c])=>[k,fmt(c)])))}const action=x=>parts(x)[0];const contact=new Set(['전화 클릭','길찾기 클릭','이메일 클릭','문자 클릭']),subscribe=new Set(['문자 신청 열기','문자 신청 완료']);for(const [label,filter,sub] of [['전화·길찾기·연락',contact,'실제 클릭 집계'],['문자 알림 신청',subscribe,'실제 신청 이벤트 집계']]){const cs=clicks.filter(x=>filter.has(action(x)));kpi(act,label,fmt(sum(cs))+'건',sub,p=>{table(p,['행동','페이지','클릭'],group(cs,x=>JSON.stringify([action(x),x.path])).map(([k,c])=>{const [a,path]=JSON.parse(k);return [a,title(path),fmt(c)]}));table(p,['유입 채널','행동','클릭'],group(cs,x=>JSON.stringify([source(parts(x)[1]),action(x)])).map(([k,c])=>[...JSON.parse(k),fmt(c)]))})}note(panel,'예약·모임 신청 및 오프라인 방문 완료는 현재 미측정입니다. 문자 알림 신청은 모임 신청과 구분합니다.');detail(panel,'전체 클릭 · 페이지 사이 이동 · 접속 기기 상세',p=>{table(p,['페이지','클릭 행동','건수'],group(clicks,x=>JSON.stringify([x.path,action(x)])).map(([k,c])=>{const [path,a]=JSON.parse(k);return [title(path),a.replace(/^(메뉴|링크) (\/.*)$/,(_,a,b)=>a+' '+title(b)),fmt(c)]}));table(p,['이동 전','이동 후','건수'],group(rows.filter(x=>x.kind==='transition'&&parts(x)[0]!=='route'),x=>JSON.stringify([x.path,x.detail])).map(([k,c])=>[...JSON.parse(k).map(title),fmt(c)]));table(p,['접속 기기','조회'],group(views.filter(x=>parts(x).length>=5),x=>parts(x)[4]).map(([k,c])=>[k,fmt(c)]));table(p,['접속 국가','조회'],group(views.filter(x=>parts(x).length>=5),x=>parts(x)[3]).map(([k,c])=>[k,fmt(c)]))});
- renderTrafficAnomalies(panel,raw);
- const botRows=classified.filter(x=>x.kind==='page_view'&&parts(x)[5]==='start'&&['bot','suspected_bot'].includes(x.traffic_type));
- const botCard=card(panel,'봇 유형 상세','서버 UA 기반 추정 · 전체 방문 기준');
- table(botCard,['유형','표방 사업자','최초 유입 페이지','방문'],group(botRows,x=>JSON.stringify([trafficLabels[x.traffic_type],x.bot_provider||'미확인',x.path])).map(([key,n])=>{const [kind,provider,path]=JSON.parse(key);return [kind,provider,title(path),fmt(n)];}));
- note(botCard,'자체 수집 API에 도달한 방문만 집계됩니다. JavaScript를 실행하지 않는 크롤러는 미측정될 수 있습니다.');
+ if(['suspected_bot','all'].includes(trafficFilter))renderTrafficAnomalies(panel,raw);
+ if(['bot','suspected_bot','all'].includes(trafficFilter)){
+  const botRows=classified.filter(x=>x.kind==='page_view'&&parts(x)[5]==='start'&&['bot','suspected_bot'].includes(x.traffic_type)&&(trafficFilter==='all'||x.traffic_type===trafficFilter));
+  const botCard=card(panel,'봇 유형 상세','서버 UA 기반 추정 · 선택 범위 기준');
+  table(botCard,['유형','표방 사업자','최초 유입 페이지','방문'],group(botRows,x=>JSON.stringify([trafficLabels[x.traffic_type],x.bot_provider||'미확인',x.path])).map(([key,n])=>{const [kind,provider,path]=JSON.parse(key);return [kind,provider,title(path),fmt(n)];}));
+  note(botCard,'자체 수집 API에 도달한 방문만 집계됩니다. JavaScript를 실행하지 않는 크롤러는 미측정될 수 있습니다.');
+ }
 }
 function findTrafficAnomalies(rows){
  const hours=new Map();
