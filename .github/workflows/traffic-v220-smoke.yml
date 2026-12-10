@@ -1,0 +1,35 @@
+name: Visit traffic v2.20 test smoke
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/traffic-v220-smoke.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify deployed test-only endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://jakgastudio-temp.vercel.app
+          curl -fsS --max-time 20 "$base/admin/analytics.html" | grep -q 'traffic-types-v1'
+          body='{"kind":"page_view","path":"/programs/bookstore","detail":"직접·확인 불가","campaign":"studio-209991/post-99","visit":"start"}'
+          post() {
+            local ua="$1" expected="$2"
+            shift 2
+            local status
+            status=$(curl -sS --max-time 20 -o /tmp/visit-smoke-response -w '%{http_code}' -X POST "$base/api/visit-analytics" -H 'Content-Type: application/json' -H "Origin: $base" -A "$ua" -H 'Sec-Fetch-Site: same-origin' "$@" --data "$body")
+            test "$status" = "$expected" || { echo "unexpected HTTP $status"; exit 1; }
+          }
+          post 'Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36' 202
+          post 'meta-externalagent/1.1' 202
+          post 'Mozilla/5.0 HeadlessChrome/130.0 Safari/537.36' 202
+          post 'CustomSmokeClient/1.0' 202
+          post 'Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36' 202 -H 'Cookie: jakgastudio_analytics_excluded_v1=1'
+          status=$(curl -sS --max-time 20 -o /tmp/visit-smoke-response -w '%{http_code}' "$base/api/visit-analytics?range=all")
+          test "$status" = 401 || test "$status" = 403
+          echo 'Test-only endpoint smoke passed'
