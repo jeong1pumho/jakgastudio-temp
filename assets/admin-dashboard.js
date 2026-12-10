@@ -76,8 +76,13 @@
 
  function normalTrafficSummary(data,today){
  if(!Array.isArray(data.scopedCounts))throw Error('방문 유형별 집계 응답 오류');
- const result={page_view:0,click:0};
- for(const r of data.scopedCounts)if(r.day===today&&r.traffic_type==='normal'&&Object.hasOwn(result,r.kind)){const n=Number(r.event_count);if(!Number.isSafeInteger(n)||n<0)throw Error('방문 집계 오류');result[r.kind]+=n;}
+ const result={visits:0,click:0};
+ for(const r of data.scopedCounts){
+  if(r.day!==today||r.traffic_type!=='normal')continue;
+  const key=r.kind==='click'?'click':r.kind==='page_view'&&String(r.detail||'').split('|')[5]==='start'?'visits':null;
+  if(!key)continue;
+  const n=Number(r.event_count);if(!Number.isSafeInteger(n)||n<0)throw Error('방문 집계 오류');result[key]+=n;
+ }
  return result;
 }
  function render(id,summary,lines=[]){
@@ -108,7 +113,7 @@
      const data=await request('/api/visit-analytics?from='+today+'&to='+today,token);
      if(run===generation)enforceAdminExclusion();
      const counts=normalTrafficSummary(data,today);
-     return ['오늘 페이지 조회 '+counts.page_view+'회',['버튼·링크 클릭 '+counts.click+'회','한국 시간 기준 · 일반 방문 집계']];
+     return ['오늘 총 방문 '+counts.visits+'건',['버튼·링크 클릭 '+counts.click+'회','한국 시간 기준 · 일반 방문 집계']];
     },
     calendar:async()=>{
      const {items}=await request('/api/schedule?month='+month);
