@@ -31,7 +31,7 @@ function render({parent,allRows,range,today,helpers}){
  const c=stats(currentRows),a=m?stats(within(allRows,m.from,m.to)):null,b=m?stats(within(allRows,m.priorFrom,m.priorTo)):null;
  const startMeasured=range.all||range.to>=LAUNCH,small=c.n<20;
  const labels=el('div','va-strategy-meta',null,summary);
- if(!dates)note(labels,'전체 기간은 직전 동일 기간 비교 대상이 없습니다. 현재 집계만 해석합니다.');
+ if(!dates)note(labels,range.trafficFiltered?'방문 유형 필터가 적용되어 이전 기간 비교를 생략합니다. 선택 기간의 현재 집계만 해석합니다.':'전체 기간은 직전 동일 기간 비교 대상이 없습니다. 현재 집계만 해석합니다.');
  else {note(labels,'선택 기간 '+range.from+' ~ '+range.to+' · 직전 동일 '+dates.length+'일 '+dates.priorFrom+' ~ '+dates.priorTo);if(m){note(labels,'실제 비교: '+m.from+' ~ '+m.to+' ↔ '+m.priorFrom+' ~ '+m.priorTo+' ('+days(m.from,m.to)+'일씩)'+(m.from!==range.from||m.to!==range.to?' · 수집 시작 전 또는 오늘 미완료 날짜 제외':''));}else note(labels,'비교 불가: 양쪽에 대응하는 완료된 방문 측정 날짜가 없습니다.');}
  if(!range.all&&range.to===today)note(labels,'오늘은 현재 시점까지의 부분 집계입니다. 완료된 날짜만 비교합니다.');
  const diagnosis=el('div','va-strategy-diagnosis',null,summary);el('h4',null,'종합 진단',diagnosis);
