@@ -74,6 +74,23 @@
   return data;
  }
 
+ function normalTrafficSummary(data,today){
+ if(!Array.isArray(data.counts)||!Array.isArray(data.classifiedCounts))throw Error('방문 유형별 집계 응답 오류');
+ const key=r=>JSON.stringify([r.day,r.kind,r.path,r.detail]);
+ const groups=new Map();
+ for(const r of data.classifiedCounts){
+  if(r.day!==today||!['page_view','click'].includes(r.kind)||!['human','bot','suspected_bot','unknown'].includes(r.traffic_type))continue;
+  const n=Number(r.event_count);if(!Number.isSafeInteger(n)||n<=0)continue;
+  const k=key(r),g=groups.get(k)||{total:0,human:0};g.total+=n;if(r.traffic_type==='human')g.human+=n;groups.set(k,g);
+ }
+ const result={page_view:0,click:0};
+ for(const r of data.counts){
+  if(r.day!==today||!Object.hasOwn(result,r.kind))continue;
+  const n=Number(r.event_count),g=groups.get(key(r));
+  if(Number.isSafeInteger(n)&&n>0&&g&&g.total<=n)result[r.kind]+=g.human;
+ }
+ return result;
+}
  function render(id,summary,lines=[]){
   $(id).querySelector('p').textContent=summary;
   $(id).querySelector('ul').replaceChildren(...lines.map(line=>{
@@ -99,11 +116,10 @@
    const month=today.slice(0,7);
    const cards={
     traffic:async()=>{
-     const data=await request('/api/visit-analytics',token);
+     const data=await request('/api/visit-analytics?from='+today+'&to='+today,token);
      if(run===generation)enforceAdminExclusion();
-     const rows=data.counts.filter(row=>row.day===today);
-     const sum=kind=>rows.filter(row=>row.kind===kind).reduce((total,row)=>total+Number(row.event_count),0);
-     return ['오늘 페이지 조회 '+sum('page_view')+'회',['버튼·링크 클릭 '+sum('click')+'회','한국 시간 기준 · 자체 집계']];
+     const counts=normalTrafficSummary(data,today);
+     return ['오늘 페이지 조회 '+counts.page_view+'회',['버튼·링크 클릭 '+counts.click+'회','한국 시간 기준 · 일반 브라우저 추정 방문만 집계']];
     },
     calendar:async()=>{
      const {items}=await request('/api/schedule?month='+month);
