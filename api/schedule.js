@@ -2,7 +2,7 @@
 const {query,ready,send}=require('../lib/core');
 const {holidaysForYear,MAX_YEAR}=require('../lib/holidays');
 const {linkColumns,postPath}=require('../lib/calendar-news');
-const columns='id,event_date,event_end_date,category,category_label,title,start_time,end_time';
+const columns='id,event_date,event_end_date,category,event_type,operator_type,category_label,title,start_time,end_time';
 const {publicCalendarEnd}=require('../lib/public-calendar-range');
 function monthRange(value){
   if(typeof value!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(value))return null;

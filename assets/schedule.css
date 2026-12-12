@@ -8,7 +8,7 @@
 #schedule .sc-legend{display:flex;gap:12px 20px;flex-wrap:wrap;align-items:center;padding:18px 26px;border-bottom:1px solid #eee7df}
 #schedule .sc-legend-item{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:#625950}
 #schedule .sc-dot{height:10px;width:10px;border-radius:2px;display:inline-block;background:#b6b2ae}
-#schedule .sc-dot.meeting{background:#9573bb}#schedule .sc-dot.rental{background:#b87852}#schedule .sc-dot.free{background:#6e9778}#schedule .sc-dot.custom{background:#9c8b7b}
+#schedule .sc-dot.meeting{background:#9573bb}#schedule .sc-dot.rental{background:#d69a64}#schedule .sc-dot.free{background:#6e9778}#schedule .sc-dot.custom{background:#9c8b7b}
 #schedule .sc-main{padding:25px}
 #schedule .sc-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:20px}
 #schedule .sc-month-label{font-size:26px;letter-spacing:-.05em;font-weight:500}
@@ -36,7 +36,7 @@
 #schedule .sc-day.is-today .sc-date-num{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;width:26px;height:26px;background:#302d2a;color:#fff;margin-top:-3px;margin-left:-3px}
 #schedule .sc-entry{border-radius:3px;padding:6px 5px;line-height:1.3;min-width:0;display:flex;flex-direction:column;gap:3px}
 #schedule .sc-entry.meeting{background:#e8dcf3;color:#4a325c}
-#schedule .sc-entry.rental{background:#f8e0cf;color:#85523a}
+#schedule .sc-entry.rental{background:#fbead8;color:#8b5d35}
 #schedule .sc-entry.free{background:#e2f0e4;color:#416f50}
 #schedule .sc-entry.custom{background:#f2ede7;color:#78675a}
 #schedule .sc-entry.opening{background:#f0e2cf;color:#725033;padding:9px 7px}
@@ -55,13 +55,13 @@
 #schedule .sc-event-list{display:flex;flex-direction:column;gap:12px}
 #schedule .sc-detail{border:1px solid #e4ddd5;background:#fff;border-radius:5px;padding:18px 21px;border-left:4px solid #b9b5af}
 #schedule .sc-detail.meeting{border-left-color:#9573bb}
-#schedule .sc-detail.rental{border-left-color:#b87852}
+#schedule .sc-detail.rental{border-left-color:#d69a64}
 #schedule .sc-detail.free{border-left-color:#6e9778}
 #schedule .sc-detail.custom{border-left-color:#9c8b7b}
 #schedule .sc-detail.closure{border-left-color:#b9b5af;background:#faf9f7}
 #schedule .sc-detail-kind{font-size:13px;font-weight:700;margin:0 0 8px;color:#73665e}
 #schedule .sc-detail.meeting .sc-detail-kind{color:#4a325c}
-#schedule .sc-detail.rental .sc-detail-kind{color:#85523a}
+#schedule .sc-detail.rental .sc-detail-kind{color:#8b5d35}
 #schedule .sc-detail.free .sc-detail-kind{color:#416f50}
 #schedule .sc-detail.custom .sc-detail-kind{color:#78675a}
 #schedule .sc-detail.closure .sc-detail-kind{color:#746f68}

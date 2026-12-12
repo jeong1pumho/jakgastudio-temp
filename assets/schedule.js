@@ -22,6 +22,8 @@
  const toTime=n=>pad(Math.floor(n/60))+':'+pad(n%60);
  const text=(tag,className,value)=>{const e=document.createElement(tag);if(className)e.className=className;if(value!==undefined)e.textContent=value;return e;};
  const eventTitle=e=>String(e.title??'');
+ const contentNames={reading:'독서',writing:'글쓰기',exhibition:'전시',themed:'주제모임',special:'특별행사'};
+ const heading=e=>contentNames[e.event_type]&&e.operator_type ? contentNames[e.event_type]+' · '+(e.operator_type==='studio'?'작가작업실 JEJU 운영':'대관 행사') : titleFor(e);
  const titleFor=e=>e.category==='custom'?e.category_label||'기타':names[e.category]||'기타';
  const classFor=e=>Object.prototype.hasOwnProperty.call(names,e.category)?e.category:'custom';
  const rangeFor=e=>e.category==='closure'?'종일 휴무':e.start_time.slice(0,5)+'–'+e.end_time.slice(0,5);
@@ -91,7 +93,7 @@
    else {
     for(const e of data.events.slice(0,4)){
      const chip=text('span','sc-entry '+classFor(e));
-     const shownTitle=(e.category==='free'||e.category==='rental')?titleFor(e):(eventTitle(e)||titleFor(e));
+     const shownTitle=(e.category==='free'||(e.category==='rental'&&!e.event_type))?titleFor(e):(eventTitle(e)||titleFor(e));
      const name=text('strong','sc-kind',shownTitle);name.title=shownTitle;
      chip.appendChild(name);
      if(e.category!=='opening')chip.appendChild(text('span','sc-clock',rangeFor(e)));
@@ -125,13 +127,13 @@
   if(data.closed){list.appendChild(text('div','sc-closed-detail',data.holiday?data.holiday+' · 휴무입니다.':'정기휴무 · 일요일과 월요일은 쉽니다.'));return;}
   for(const {event} of bands[d]||[]){
    const card=text('article','sc-detail exhibition');
-   card.append(text('div','sc-detail-kind','전시'),text('div','sc-detail-title',event.title),text('div','sc-detail-clock',event.event_date+' – '+event.event_end_date));
-   if(event.news_path){const link=text('a','sc-event-link','전시 자세히 보기 →');link.href=event.news_path;card.appendChild(link);}
+   card.append(text('div','sc-detail-kind',event.operator_type?heading(event):'전시'),text('div','sc-detail-title',event.title),text('div','sc-detail-clock',event.event_date+' – '+event.event_end_date));
+   if(event.news_path){const link=text('a','sc-event-link','행사 상세 보기 →');link.href=event.news_path;card.appendChild(link);}
    list.appendChild(card);
   }
   for(const e of data.events){
     const card=text('article','sc-detail '+classFor(e));
-    card.append(text('div','sc-detail-kind',titleFor(e)),text('div','sc-detail-title',eventTitle(e)),text('div','sc-detail-clock',rangeFor(e)));
+    card.append(text('div','sc-detail-kind',heading(e)),text('div','sc-detail-title',eventTitle(e)),text('div','sc-detail-clock',rangeFor(e)));
     if(e.lunch_excluded)card.appendChild(text('div','sc-detail-lunch','(점심시간 12-13시)'));
     if(e.news_path){const link=text('a','sc-event-link','행사 상세 보기 →');link.href=e.news_path;card.appendChild(link);}
     list.appendChild(card);

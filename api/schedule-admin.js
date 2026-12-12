@@ -3,7 +3,7 @@ const {admin,query,send}=require('../lib/core');
 const {holidaysForYear,MIN_YEAR,MAX_YEAR}=require('../lib/holidays');
 const {cleanHtml}=require('../lib/rich');
 const {notify}=require('../lib/indexnow');
-const columns='id,event_date,event_end_date,category,category_label,title,start_time,end_time,created_at,updated_at';
+const columns='id,event_date,event_end_date,category,event_type,operator_type,category_label,title,start_time,end_time,created_at,updated_at';
 const embed=columns+',schedule_event_memos(memo),calendar_event_news(news_post_id)';
 const normalize=items=>items.map(({schedule_event_memos:note,calendar_event_news:links,...item})=>{
  const linked=Array.isArray(links)?links[0]:links;
@@ -44,7 +44,7 @@ module.exports=async(req,res)=>{
      '&order=event_date.asc,start_time.asc&limit=500','GET',undefined,token);
    const year=Number(req.query.month.slice(0,4));
    const holidays=year>=MIN_YEAR&&year<=MAX_YEAR?holidaysForYear(year):{};
-   const options=await query('/rest/v1/news_posts?select=id,title,event_date_start,status&operator_type=eq.studio&published_at=not.is.null&status=in.(ongoing,ended)&order=created_at.desc&limit=300','GET',undefined,token);
+   const options=await query('/rest/v1/news_posts?select=id,title,event_type,operator_type,event_date_start,status&operator_type=eq.studio&published_at=not.is.null&status=in.(ongoing,ended)&order=created_at.desc&limit=300','GET',undefined,token);
    return send(res,200,{items:normalize(items),month:req.query.month,holidays,news_options:options});
   }
   if(req.method==='DELETE'){
@@ -77,7 +77,11 @@ module.exports=async(req,res)=>{
   if(memoInput.length>30000)return send(res,400,{error:'메모는 최대 30,000자까지 입력할 수 있습니다.'});
   const memo=cleanHtml(memoInput);
   if(memo.length>30000)return send(res,400,{error:'메모가 너무 깁니다. 서식을 줄여주세요.'});
-  const eligible=['meeting','custom','exhibition'].includes(b.category);
+  const classified=['meeting','rental','exhibition'].includes(b.category);
+  if(classified&&(!['reading','writing','exhibition','themed','special'].includes(b.event_type)||!['studio','rental'].includes(b.operator_type)||
+   b.category!==(b.event_type==='exhibition'?'exhibition':b.operator_type==='rental'?'rental':'meeting')))
+   return send(res,400,{error:'콘텐츠 유형과 운영 구분을 확인해 주세요.'});
+  const eligible=b.operator_type!=='rental'&&['meeting','custom','exhibition'].includes(b.category);
   const newsPostId=eligible?String(b.news_post_id||'').trim():'';
   if(newsPostId&&!validId(newsPostId))return send(res,400,{error:'모임·행사 연결 ID가 올바르지 않습니다.'});
   if(newsPostId){
@@ -93,14 +97,14 @@ module.exports=async(req,res)=>{
    if(rows[0].category==='opening')return send(res,403,{error:'오픈일 기록은 수정할 수 없습니다.'});
   }
   // Atomic insert/update of event + protected memo. DB exclusion guard remains active.
-  const payload={
-   p_event_end_date:exhibition?b.event_end_date:null,p_id:id||null,p_event_date:b.event_date,p_category:b.category,
-   p_category_label:category_label,p_title:title,
-   p_start_time:isClosure||exhibition?'00:00:00':b.start_time+':00',
-   p_end_time:isClosure||exhibition?'24:00:00':b.end_time+':00',
-   p_memo:memo,p_news_post_id:newsPostId||null
-  };
-  const savedId=await query('/rest/v1/rpc/save_calendar_period','POST',payload,token);
+  const payload={p_start_time:isClosure||exhibition?'00:00:00':b.start_time+':00',p_end_time:isClosure||exhibition?'24:00:00':b.end_time+':00',p_event_end_date:exhibition?b.event_end_date:null};
+  const data={id:id||null,event_date:b.event_date,event_end_date:payload.p_event_end_date,category:b.category,category_label,title,memo,
+    start_time:payload.p_start_time,end_time:payload.p_end_time,event_type:classified?b.event_type:null,operator_type:classified?b.operator_type:null,news_post_id:newsPostId||null};
+  if(id&&b.operator_type==='rental'&&b.keep_rental_link){
+   const [link]=await query('/rest/v1/calendar_event_news?select=news_post_id&event_id=eq.'+id,'GET',undefined,token);
+   data.news_post_id=link?.news_post_id||null;
+  }
+  const savedId=await query('/rest/v1/rpc/save_classified_event','POST',{p_data:data},token);
   await notify(req,['/','/calendar']);
   return send(res,req.method==='POST'?201:200,{item:{id:savedId,event_end_date:payload.p_event_end_date,event_date:b.event_date,category:b.category,category_label,title,start_time:payload.p_start_time,end_time:payload.p_end_time,memo,news_post_id:newsPostId}});
 

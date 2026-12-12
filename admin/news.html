@@ -196,8 +196,23 @@ tbody tr:last-child td{border-bottom:0}
           </div>
         </div>
         <div class="date-clear">
-          <p class="note">입력한 날짜만 모임·행사 목록·상세페이지에 표시됩니다. 스케줄과는 연동되지 않습니다.</p>
+          <p class="note">입력한 날짜만 모임·행사 목록·상세페이지에 표시됩니다.</p>
           <button type="button" class="btn secondary small" id="clearEventDate">날짜 삭제</button>
+        </div>
+      </div>
+      <div class="form-row date-panel">
+        <label class="label" style="display:flex;align-items:center;gap:10px;cursor:pointer"><input type="checkbox" id="calOn" style="width:18px;height:18px;accent-color:#315b45"> 월간 캘린더에 함께 등록</label>
+        <p id="calInfo" class="note"></p>
+        <div id="calFields" hidden>
+          <div class="form-grid date-fields">
+            <div class="form-row"><label class="label" for="calTitle">캘린더 표시 제목</label><input class="field" id="calTitle" maxlength="150" placeholder="비워 두면 행사 제목 사용"></div>
+            <div class="form-row"><label class="label" for="calDay" id="calDateLabel">일정 날짜</label><input class="field" type="date" id="calDay" min="2026-10-22" max="2100-12-31"></div>
+          </div>
+          <div id="calTimes" class="form-grid date-fields">
+            <div class="form-row"><label class="label" for="calStart">시작 시간</label><input class="field" type="time" id="calStart"></div>
+            <div class="form-row"><label class="label" for="calEnd">종료 시간</label><input class="field" type="time" id="calEnd"></div>
+          </div>
+          <p class="note" id="calPreview" aria-live="polite"></p>
         </div>
       </div>
       <div class="form-row">
@@ -490,6 +505,44 @@ tbody tr:last-child td{border-bottom:0}
       item.appendChild(tools);root.appendChild(item);
     });
   }
+  const calendarRows=p=>(p?.calendar_event_news||[]).map(r=>r.schedule_events).filter(Boolean);
+  let linkedEvent=null, titleEdited=false;
+  function setCalendar(p){
+    const rows=calendarRows(p);
+    const matches=rows.filter(e=>e.event_date===p.event_date_start&&e.category===(p.event_type==='exhibition'?'exhibition':p.operator_type==='rental'?'rental':'meeting'));
+    linkedEvent=rows.length===1?rows[0]:matches.length===1?matches[0]:null;
+    $('calOn').disabled=rows.length>1&&!linkedEvent;
+    $('calOn').checked=!!linkedEvent;
+    $('calTitle').value=linkedEvent?.title||'';
+    titleEdited=!!linkedEvent&&linkedEvent.title!==p.title;
+    $('calStart').value=linkedEvent&&linkedEvent.category!=='exhibition'?linkedEvent.start_time.slice(0,5):'';
+    $('calEnd').value=linkedEvent&&linkedEvent.category!=='exhibition'?linkedEvent.end_time.slice(0,5):'';
+    $('calDay').value=linkedEvent?.event_date||'';
+    $('calInfo').textContent=rows.length>1?(linkedEvent?'같은 날짜와 구분의 일정 1건만 연동합니다. 다른 일정은 월간 캘린더에서 관리하세요.':'여러 일정이 연결되어 있습니다. 월간 캘린더에서 개별 관리하세요.'):linkedEvent?'연결된 일정을 함께 수정합니다.':'선택하면 게시물 저장 시 일정도 등록됩니다.';
+    refreshCalendar();
+  }
+  function refreshCalendar(){
+    const on=$('calOn').checked, show=$('eventType').value==='exhibition',mode=$('dateMode').value;
+    const first=mode==='none'?'':$('eventDateStart').value,last=mode==='range'?$('eventDateEnd').value:'';
+    const fixed=mode==='day'||(show&&mode==='range');
+    $('calFields').hidden=!on;$('calTimes').hidden=show;
+    for(const key of ['calStart','calEnd']){$(key).required=on&&!show;$(key).disabled=!on||show;}
+    const day=$('calDay');day.disabled=!on||fixed;day.required=on&&!fixed;
+    day.min=first||'2026-10-22';day.max=last||'2100-12-31';
+    if(fixed)day.value=first;
+    else if(first&&(!day.value||day.value<first||last&&day.value>last))day.value=first;
+    $('calDateLabel').textContent=show&&last?'전시 시작일 · 종료일 '+last:mode==='range'?'기간 중 일정 날짜 (1회)':'일정 날짜';
+    if(!titleEdited)$('calTitle').value=$('title').value;
+    const op=$('operatorType').value, type=$('eventType');
+    const summary=[type.value?type.selectedOptions[0].text:'',op?$('operatorType').selectedOptions[0].text:'',day.value,show&&last?'~ '+last:show?'':[$('calStart').value,$('calEnd').value].filter(Boolean).join('–'),$('calTitle').value||$('title').value].filter(Boolean);
+    $('calPreview').textContent=summary.join(' · ')+(op==='rental'?' | 일정만 표시됩니다.':op==='studio'?' | 행사 상세 보기가 연결됩니다.':'');
+  }
+  $('calTitle').addEventListener('input',()=>{titleEdited=true;});
+  for(const key of ['calOn','calTitle','calDay','calStart','calEnd','eventType','operatorType','dateMode','eventDateStart','eventDateEnd','title']){
+    $(key).addEventListener('input',refreshCalendar);
+    $(key).addEventListener('change',refreshCalendar);
+  }
+  $('clearEventDate').addEventListener('click',()=>queueMicrotask(refreshCalendar));
   function resetForm() {
     for(const preview of pendingPhotos.keys())URL.revokeObjectURL(preview);
     pendingPhotos.clear();
@@ -506,6 +559,7 @@ tbody tr:last-child td{border-bottom:0}
     $('eventDateStart').value='';
     $('eventDateEnd').value='';
     syncDateFields();
+    setCalendar(null);
     imgs=[];cover=0;renderPhotos();
   }
   function newPost() {
@@ -534,6 +588,7 @@ tbody tr:last-child td{border-bottom:0}
     $('eventDateStart').value=p.event_date_start||'';
     $('eventDateEnd').value=p.event_date_end||'';
     syncDateFields();
+    setCalendar(p);
     imgs=Array.isArray(p.images)?p.images.slice(0,20):[];
     cover=Math.max(0,Math.min(Number(p.cover_index)||0,imgs.length-1));
     renderPhotos();
@@ -563,8 +618,11 @@ tbody tr:last-child td{border-bottom:0}
   }
   async function deletePost(p) {
     if(!await confirmDeletion(p))return;
+    const rows=calendarRows(p);
+    if(rows.length>1&&!confirm('연결된 일정 '+rows.length+'건은 캘린더에 남습니다. 게시물만 삭제할까요?'))return;
+    const remove=rows.length===1&&confirm('연결된 일정도 삭제할까요? 취소를 누르면 일정은 유지하고 게시물만 삭제합니다.');
     try{
-      await api('/api/admin?id='+encodeURIComponent(p.id),{method:'DELETE'});
+      await api('/api/admin?id='+encodeURIComponent(p.id)+(remove?'&remove_event='+encodeURIComponent(rows[0].id):''),{method:'DELETE'});
       message('모임·행사가 삭제되었습니다.');
       await loadPosts();
     }catch(e){message('삭제 실패: '+e.message,true);}
@@ -709,6 +767,16 @@ tbody tr:last-child td{border-bottom:0}
     const price=$('feeType').value==='paid'?Number($('feeAmount').value):$('feeType').value==='free'?0:null;
     if($('feeType').value==='paid'&&(!Number.isSafeInteger(price)||price<1||price>10000000))return message('1인 참가비는 1~10,000,000원의 정수로 입력해 주세요.',true);
     const payload={id,price_krw:price,title:$('title').value.trim(),slug:$('slug').value.trim(),content:$('content').innerHTML,images:imgs.slice(),cover_index:cover,status:$('status').value,sort_order:Number($('sort').value)||0,date_mode:mode,event_date_start:start,event_date_end:end,event_type:$('eventType').value,operator_type:$('operatorType').value,external_organizer:$('externalOrganizer').value.trim()};
+    if($('calOn').checked){
+      refreshCalendar();
+      const day=$('calDay').value,from=$('calStart').value,to=$('calEnd').value;
+      if(!day||day<'2026-10-22'||day>'2100-12-31')return message('캘린더 일정 날짜를 확인해 주세요.',true);
+      if(payload.event_type!=='exhibition'&&(!from||!to||from>=to))return message('종료 시간은 시작 시간보다 늦어야 합니다.',true);
+      payload.calendar={action:'save',id:linkedEvent?.id||null,version:linkedEvent?.updated_at,day,title:$('calTitle').value.trim()||payload.title,start:from,end:to};
+    }else if(linkedEvent){
+      const remove=confirm('연결된 일정도 삭제할까요? 취소를 누르면 일정은 유지하고 연결만 해제합니다.');
+      payload.calendar={action:remove?'remove':'detach',id:linkedEvent.id,version:linkedEvent.updated_at};
+    }
     saving=true;$('saveBtn').disabled=true;message('게시물을 저장하는 중…');
     try {
       payload.images=await uploadPendingPhotos(payload.images);
