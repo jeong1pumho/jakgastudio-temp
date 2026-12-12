@@ -62,6 +62,9 @@ tbody tr:last-child td{border-bottom:0}
 .photo-controls label{font-size:12px;display:inline-flex;gap:4px;align-items:center;margin-right:auto}
 .edit-footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--edge);padding-top:24px;margin-top:30px}
 .status{min-height:24px;font-size:13px;margin:-8px 0 20px;white-space:pre-wrap}
+.clock-error{color:#aa3025;margin:7px 0 0;font-size:14px;line-height:1.5}
+.clock-error:empty{display:none}
+#calTimes .field[aria-invalid="true"]{border-color:#aa3025;outline:1px solid #aa3025}
 .status.error{color:#a13c30}.status.ok{color:#336744}
 .login-box{max-width:420px;margin:65px auto 0}.login-box h1{margin-bottom:10px}.login-box button{width:100%;margin-top:6px}
 .list-head-actions{display:flex;gap:8px;align-items:center}
@@ -209,9 +212,10 @@ tbody tr:last-child td{border-bottom:0}
             <div class="form-row"><label class="label" for="calDay" id="calDateLabel">일정 날짜</label><input class="field" type="date" id="calDay" min="2026-10-22" max="2100-12-31"></div>
           </div>
           <div id="calTimes" class="form-grid date-fields">
-            <div class="form-row"><label class="label" for="calStart">시작 시간</label><input class="field" type="time" id="calStart"></div>
-            <div class="form-row"><label class="label" for="calEnd">종료 시간</label><input class="field" type="time" id="calEnd"></div>
+            <div class="form-row"><label class="label" for="calStart">시작 시간 (24시간제)</label><input class="field" type="text" id="calStart" inputmode="numeric" autocomplete="off" placeholder="10:00" aria-required="true" aria-describedby="clockHelp calStartError"><p id="calStartError" class="clock-error" role="alert"></p></div>
+            <div class="form-row"><label class="label" for="calEnd">종료 시간 (24시간제)</label><input class="field" type="text" id="calEnd" inputmode="numeric" autocomplete="off" placeholder="12:00" aria-required="true" aria-describedby="clockHelp calEndError"><p id="calEndError" class="clock-error" role="alert"></p></div>
           </div>
+          <p class="note" id="clockHelp">숫자 4자리로 입력하세요. 정오 1200 → 12:00 · 오후 2시 1400 → 14:00</p>
           <p class="note" id="calPreview" aria-live="polite"></p>
         </div>
       </div>
@@ -507,7 +511,53 @@ tbody tr:last-child td{border-bottom:0}
   }
   const calendarRows=p=>(p?.calendar_event_news||[]).map(r=>r.schedule_events).filter(Boolean);
   let linkedEvent=null, titleEdited=false;
+  const clockFields=['calStart','calEnd'];
+  function clearClockErrors(){
+    for(const key of clockFields){
+      $(key).removeAttribute('aria-invalid');
+      $(key+'Error').textContent='';
+    }
+  }
+  function normalizeClock(value){
+    const raw=value.trim();
+    const match=/^(\d{1,2}):?(\d{2})$/.exec(raw);
+    if(!match||Number(match[1])>23||Number(match[2])>59)return '';
+    return match[1].padStart(2,'0')+':'+match[2];
+  }
+  function clockError(key,description){
+    const field=$(key);
+    $(key+'Error').textContent=description;
+    field.setAttribute('aria-invalid','true');
+    field.focus({preventScroll:true});
+    field.scrollIntoView({block:'center'});
+    return false;
+  }
+  function validateClocks(){
+    clearClockErrors();
+    if(!$('calOn').checked||$('eventType').value==='exhibition')return true;
+    for(const key of clockFields){
+      const value=normalizeClock($(key).value);
+      if(!value)return clockError(key,(key==='calStart'?'시작':'종료')+' 시간을 00:00~23:59 사이로 입력해 주세요.');
+      $(key).value=value;
+    }
+    if($('calEnd').value<=$('calStart').value)
+      return clockError('calEnd','종료 시간은 시작 시간보다 늦어야 합니다. 정오는 12:00입니다.');
+    return true;
+  }
+  for(const key of clockFields){
+    const field=$(key);
+    field.addEventListener('input',()=>{
+      clearClockErrors();
+      if(/^\d{4}$/.test(field.value))field.value=field.value.slice(0,2)+':'+field.value.slice(2);
+    });
+    field.addEventListener('blur',()=>{
+      const value=normalizeClock(field.value);
+      if(value){field.value=value;refreshCalendar();}
+    });
+  }
+  for(const key of ['calOn','eventType'])$(key).addEventListener('change',clearClockErrors);
   function setCalendar(p){
+    clearClockErrors();
     const rows=calendarRows(p);
     const matches=rows.filter(e=>e.event_date===p.event_date_start&&e.category===(p.event_type==='exhibition'?'exhibition':p.operator_type==='rental'?'rental':'meeting'));
     linkedEvent=rows.length===1?rows[0]:matches.length===1?matches[0]:null;
@@ -526,7 +576,8 @@ tbody tr:last-child td{border-bottom:0}
     const first=mode==='none'?'':$('eventDateStart').value,last=mode==='range'?$('eventDateEnd').value:'';
     const fixed=mode==='day'||(show&&mode==='range');
     $('calFields').hidden=!on;$('calTimes').hidden=show;
-    for(const key of ['calStart','calEnd']){$(key).required=on&&!show;$(key).disabled=!on||show;}
+    $('clockHelp').hidden=show;
+    for(const key of clockFields)$(key).disabled=!on||show;
     const day=$('calDay');day.disabled=!on||fixed;day.required=on&&!fixed;
     day.min=first||'2026-10-22';day.max=last||'2100-12-31';
     if(fixed)day.value=first;
@@ -768,10 +819,10 @@ tbody tr:last-child td{border-bottom:0}
     if($('feeType').value==='paid'&&(!Number.isSafeInteger(price)||price<1||price>10000000))return message('1인 참가비는 1~10,000,000원의 정수로 입력해 주세요.',true);
     const payload={id,price_krw:price,title:$('title').value.trim(),slug:$('slug').value.trim(),content:$('content').innerHTML,images:imgs.slice(),cover_index:cover,status:$('status').value,sort_order:Number($('sort').value)||0,date_mode:mode,event_date_start:start,event_date_end:end,event_type:$('eventType').value,operator_type:$('operatorType').value,external_organizer:$('externalOrganizer').value.trim()};
     if($('calOn').checked){
+      if(!validateClocks())return;
       refreshCalendar();
       const day=$('calDay').value,from=$('calStart').value,to=$('calEnd').value;
       if(!day||day<'2026-10-22'||day>'2100-12-31')return message('캘린더 일정 날짜를 확인해 주세요.',true);
-      if(payload.event_type!=='exhibition'&&(!from||!to||from>=to))return message('종료 시간은 시작 시간보다 늦어야 합니다.',true);
       payload.calendar={action:'save',id:linkedEvent?.id||null,version:linkedEvent?.updated_at,day,title:$('calTitle').value.trim()||payload.title,start:from,end:to};
     }else if(linkedEvent){
       const remove=confirm('연결된 일정도 삭제할까요? 취소를 누르면 일정은 유지하고 연결만 해제합니다.');
