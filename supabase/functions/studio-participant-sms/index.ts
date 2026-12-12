@@ -45,7 +45,6 @@ async function selectTargets(client,eventId,target,ids){
   case "confirmed":chosen=rows.filter(confirmed);break;
   case "paid":chosen=rows.filter(r=>confirmed(r)&&paid(r));break;
   case "unpaid":chosen=rows.filter(r=>confirmed(r)&&r.fee_krw>0&&!paid(r));break;
-  case "waiting":chosen=rows.filter(r=>r.application_status==="waiting");break;
   case "all":chosen=rows.filter(r=>r.application_status!=="cancelled");break;
   case "cancelled":chosen=rows.filter(r=>r.application_status==="cancelled");break;
   default:fail("발송 대상 유형을 확인해 주세요.");
