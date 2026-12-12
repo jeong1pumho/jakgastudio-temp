@@ -26,6 +26,12 @@ function monthRange(value){
 module.exports=async(req,res)=>{
  try{
   const token=await admin(req);
+  if(req.method==='GET'&&req.query?.auto_id){
+   const id=req.query.auto_id;
+   if(!validId(id))return send(res,400,{error:'일정 번호 오류'});
+   const [row]=await query('/rest/v1/studio_event_control?select=news_posts(content)&auto_id=eq.'+id,'GET',undefined,token);
+   return send(res,200,{content:cleanHtml(row?.news_posts?.content||'')});
+  }
   if(req.method==='GET'){
    if(req.query?.preview_end){
     const start=req.query.preview_start,end=req.query.preview_end;
@@ -45,7 +51,14 @@ module.exports=async(req,res)=>{
    const year=Number(req.query.month.slice(0,4));
    const holidays=year>=MIN_YEAR&&year<=MAX_YEAR?holidaysForYear(year):{};
    const options=await query('/rest/v1/news_posts?select=id,title,event_type,operator_type,event_date_start,status&operator_type=eq.studio&published_at=not.is.null&status=in.(ongoing,ended)&order=created_at.desc&limit=300','GET',undefined,token);
-   return send(res,200,{items:normalize(items),month:req.query.month,holidays,news_options:options});
+   const normalized=normalize(items);
+  const linked=normalized.filter(x=>x.news_post_id);
+  if(linked.length){
+   const ids=[...new Set(linked.map(x=>x.news_post_id))];
+   const controls=await query('/rest/v1/studio_event_control?select=news_id,auto_id&news_id=in.('+ids.join(',')+')','GET',undefined,token);
+   for(const item of linked)item.auto=controls.some(c=>c.auto_id===item.id);
+  }
+  return send(res,200,{items:normalized,month:req.query.month,holidays,news_options:options});
   }
   if(req.method==='DELETE'){
    const id=req.query?.id;
@@ -59,6 +72,14 @@ module.exports=async(req,res)=>{
   }
   if(req.method!=='POST'&&req.method!=='PATCH')return send(res,405,{error:'허용되지 않은 요청입니다.'});
   const b=req.body||{};
+  if(req.method==='PATCH'&&b.memo_only&&validId(b.id)){
+   const memo=cleanHtml(String(b.memo||''));
+   if(memo.length>30000)return send(res,400,{error:'메모는 30,000자 이내로 작성해 주세요.'});
+   const [ctrl]=await query('/rest/v1/studio_event_control?select=news_id&auto_id=eq.'+b.id,'GET',undefined,token);
+   if(!ctrl)return send(res,409,{error:'연동 상태가 변경되었습니다.'});
+   const rows=await query('/rest/v1/schedule_event_memos?event_id=eq.'+b.id+'&select=event_id','PATCH',{memo,updated_at:new Date().toISOString()},token);
+   return rows.length?send(res,200,{ok:true}):send(res,409,{error:'일정이 변경되었습니다.'});
+  }
   if(!validDate(b.event_date))return send(res,400,{error:'올바른 일정 날짜를 선택해 주세요.'});
   if(b.event_date<'2026-10-22')return send(res,400,{error:'작가작업실 오픈일(2026-10-22) 이전에는 일정을 등록할 수 없습니다.'});
   if(!['meeting','rental','custom','closure','exhibition'].includes(b.category))return send(res,400,{error:'일정 구분을 선택해 주세요. 자유방문은 자동 계산됩니다.'});

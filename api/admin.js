@@ -71,12 +71,21 @@ module.exports=async(req,res)=>{try{
   return send(res,200,{buckets});
  }
  if(req.method==='GET'){
+  const refunds=await query('/rest/v1/rpc/studio_refund_summary','POST',{},token);
+  if(req.query?.action==='refunds')return send(res,200,{refunds});
   const items=[];
   for(let offset=0;offset<10000;offset+=200){
-   const page=await query('/rest/v1/news_posts?select='+selected+',calendar_event_news(schedule_events(id,title,event_date,event_end_date,category,start_time,end_time,updated_at))&order=updated_at.desc&limit=200&offset='+offset,'GET',undefined,token);
+   const page=await query('/rest/v1/news_posts?select='+selected+',studio_event_control(auto_id,cancelled,reason,archive,cancelled_at),calendar_event_news(schedule_events(id,title,event_date,event_end_date,category,start_time,end_time,updated_at))&order=updated_at.desc&limit=200&offset='+offset,'GET',undefined,token);
    items.push(...page);if(page.length<200)break;
   }
-  return send(res,200,{items});
+  for(const item of items){
+   const meta=item.studio_event_control;
+   item.control=(Array.isArray(meta)?meta[0]:meta)||{};
+   delete item.studio_event_control;
+   item.display_status=item.status;
+   if(item.control.cancelled)item.status='cancelled';
+  }
+  return send(res,200,{items,refunds});
  }
  if(['POST','PATCH'].includes(req.method)){
   const b=req.body||{};const title=String(b.title||'').trim();
@@ -90,7 +99,7 @@ module.exports=async(req,res)=>{try{
   const slug=String(b.slug||('news-'+Date.now())).toLowerCase().trim();
   if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))return send(res,400,{error:'URL 주소 오류'});
   const status=String(b.status||'ongoing');
-  if(!['ongoing','ended'].includes(status))return send(res,400,{error:'게시 상태 오류'});
+  if(!['ongoing','ended','cancelled'].includes(status))return send(res,400,{error:'게시 상태 오류'});
   const mode=String(b.date_mode||'none');
   if(!['none','day','range'].includes(mode))return send(res,400,{error:'날짜 유형이 올바르지 않습니다.'});
   const event_date_start=mode==='none'?null:b.event_date_start;
@@ -115,8 +124,9 @@ module.exports=async(req,res)=>{try{
    post.price_krw=b.price_krw;
   }
   const plan=b.calendar;
+  if(!b.workflow_version||b.workflow_version!==2)return send(res,400,{error:'업데이트된 화면에서 다시 등록해 주세요.'});
   if(plan){
-   if(typeof plan!=='object'||Array.isArray(plan)||!['save','detach','remove'].includes(plan.action)||(!b.id&&plan.id)|| (plan.action!=='save'&&!plan.id))return send(res,400,{error:'잘못된 일정 요청입니다.'});
+   if(typeof plan!=='object'||Array.isArray(plan)||!['save','remove'].includes(plan.action)||(!b.id&&plan.id)|| (plan.action!=='save'&&!plan.id))return send(res,400,{error:'잘못된 일정 요청입니다.'});
    if(plan.action==='save'){
     if(typeof plan.title!=='string'||!plan.title.trim()||plan.title.length>150)return send(res,400,{error:'캘린더 제목을 확인해 주세요.'});
     if(!validCalendarDate(plan.day)||event_date_start&&(!event_date_end||event_type==='exhibition')&&plan.day!==event_date_start)return send(res,400,{error:'일정 날짜를 선택해 주세요.'});
@@ -124,13 +134,14 @@ module.exports=async(req,res)=>{try{
     if(event_type!=='exhibition'&&(!time.test(plan.start)||!time.test(plan.end)||plan.start>=plan.end))return send(res,400,{error:'시작·종료 시간을 확인해 주세요.'});
    }
   }
-  const withCalendar=id=>query('/rest/v1/rpc/save_news_calendar','POST',{p_id:id,p_post:post,p_plan:plan},token);
+  const workflow={...(plan||{action:'none'}),news_version:b.news_version||null,cancelled:status==='cancelled',visible:b.show_ended!==false,reason:String(b.reason||'').trim().slice(0,2000)};
+  const withCalendar=id=>query('/rest/v1/rpc/save_news_calendar','POST',{p_id:id,p_post:post,p_plan:workflow},token);
   if(req.method==='PATCH'){
    if(!/^[a-f0-9-]{36}$/i.test(b.id||''))return send(res,400,{error:'ID 오류'});
    const rows=await query('/rest/v1/news_posts?select=id,published_at,slug&id=eq.'+encodeURIComponent(b.id),'GET',undefined,token);
    if(!rows?.length)return send(res,404,{error:'게시물을 찾을 수 없음'});
    if(status==='ongoing'&&!rows[0].published_at)post.published_at=new Date().toISOString();
-   const updated=plan?await withCalendar(b.id):await query('/rest/v1/news_posts?id=eq.'+encodeURIComponent(b.id)+'&select=*','PATCH',post,token);
+   const updated=await withCalendar(b.id);
    if(updated[0]?.published_at){
     const changed=['/','/news','/news/'+updated[0].slug];
     if(rows[0]?.published_at&&rows[0].slug&&rows[0].slug!==updated[0].slug)changed.push('/news/'+rows[0].slug);
@@ -139,15 +150,15 @@ module.exports=async(req,res)=>{try{
    return send(res,200,{item:updated[0]});
   }
   post.published_at=new Date().toISOString();
-  const added=plan?await withCalendar(null):await query('/rest/v1/news_posts?select=*','POST',post,token);
+  const added=await withCalendar(null);
   if(added[0]?.published_at)await notify(req,['/','/news','/news/'+added[0].slug]);
   return send(res,201,{item:added[0]});
  }
  if(req.method==='DELETE'){
   const id=req.query.id;if(!/^[a-f0-9-]{36}$/i.test(id||''))return send(res,400,{error:'ID 오류'});
   const removed=await query('/rest/v1/news_posts?select=slug,published_at&id=eq.'+encodeURIComponent(id),'GET',undefined,token);
-  if(req.query.remove_event)await query('/rest/v1/rpc/save_news_calendar','POST',{p_id:id,p_post:null,p_plan:{action:'delete_post',remove:'yes',id:req.query.remove_event}},token);
-  else await query('/rest/v1/news_posts?id=eq.'+encodeURIComponent(id),'DELETE',undefined,token);
+  if(!req.query.version)return send(res,400,{error:'새로고침 후 삭제해 주세요.'});
+  await query('/rest/v1/rpc/save_news_calendar','POST',{p_id:id,p_post:null,p_plan:{action:'delete_post',news_version:req.query.version}},token);
   if(removed[0]?.published_at&&removed[0]?.slug)await notify(req,['/','/news','/news/'+removed[0].slug]);
   return send(res,200,{ok:true});
  }

@@ -95,9 +95,29 @@
  }
  function show(signedIn){
   $('login').hidden=signedIn;
-  $('dashboard').hidden=!signedIn;
+  $('dashboard').hidden=!signedIn;if(!signedIn){$('refundAlert').hidden=true;$('refundAlert').replaceChildren();}
   $('logout').hidden=!signedIn;
  }
+ async function refreshRefunds(token,run){
+  const box=$('refundAlert');
+  try{
+   const data=await request('/api/admin?action=refunds',token);
+   if(run!==generation)return;
+   const rows=data.refunds.filter(r=>r.due>0),sum=k=>rows.reduce((a,r)=>a+Number(r[k]),0);
+   box.replaceChildren();box.hidden=!rows.length;if(!rows.length)return;
+   const h=document.createElement('h2');h.textContent='미환불 '+sum('pending')+'건 · '+sum('due').toLocaleString('ko-KR')+'원';
+   const list=document.createElement('ul');
+   for(const row of rows){
+    const li=document.createElement('li'),a=document.createElement('a');
+    a.href='/admin/participants.html?event='+row.event_id;
+    a.textContent=row.title+' · '+({open:'모집 중',closed:'모집 마감',ended:'종료',cancelled:'취소'}[row.status])+' · '+row.pending+'건 · '+Number(row.due).toLocaleString('ko-KR')+'원';
+    li.appendChild(a);list.appendChild(li);
+   }
+   const link=document.createElement('a');link.href='/admin/participants.html?refunds=1';link.textContent='전체 '+rows.length+'개 행사 미환불 내역 확인 →';
+   box.append(h,list,link);
+  }catch{if(run===generation){box.hidden=false;box.textContent='환불 현황을 조회하지 못했습니다. 새로고침해 주세요.';}}
+ }
+ window.addEventListener('focus',()=>{if(!$('dashboard').hidden)session.token().then(t=>refreshRefunds(t,generation)).catch(()=>{});});
  async function load(){
   const run=++generation;
   $('reload').disabled=true;
@@ -105,7 +125,7 @@
   try{
    const token=await session.token();
    if(run!==generation)return;
-   show(true);
+   show(true);refreshRefunds(token,run);
    const today=dateKey(new Date());
    const month=today.slice(0,7);
    const cards={

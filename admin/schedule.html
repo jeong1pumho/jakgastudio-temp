@@ -309,6 +309,7 @@ td.actions{white-space:nowrap}
   for(const id of ['eventStart','eventEnd']){$(id).disabled=noTime;$(id).required=!noTime;}
  }
  function editEvent(e){
+  if(e.auto){showDay(e.event_date);notice('자동 연동 일정입니다. 모임·행사에서 수정하거나 삭제해 주세요.');return;}
   $('eventId').value=e.id;$('eventDate').value=e.event_date;
   $('periodEnd').value=e.event_end_date||'';
   const linked=newsOptions.find(p=>p.id===e.news_post_id);
@@ -409,6 +410,16 @@ td.actions{white-space:nowrap}
     text('div','sc-detail-clock',interval(event)));
   if(event.lunch_excluded)card.appendChild(text('div','sc-detail-lunch','(점심시간 12-13시)'));
   if(event.category!=='free'){
+   if(event.auto){
+    const details=text('details','sc-admin-memo');
+    details.appendChild(text('summary','sc-admin-memo-title','행사 상세 내용 · 자동 연동 (읽기 전용)'));
+    const body=text('div','sc-admin-memo-body','불러오는 중…');details.appendChild(body);card.appendChild(details);
+    details.addEventListener('toggle',async()=>{
+      if(!details.open||body.dataset.ready)return;
+      try{const data=await api('/api/schedule-admin?auto_id='+event.id);body.innerHTML=data.content||'등록된 본문이 없습니다.';body.dataset.ready='1';}
+      catch{body.textContent='본문을 불러오지 못했습니다. 다시 열어 주세요.';}
+    });
+   }
    if(event.memo){
     const memo=text('div','sc-admin-memo');
     memo.appendChild(text('div','sc-admin-memo-title','관리자 메모'));
@@ -417,6 +428,25 @@ td.actions{white-space:nowrap}
     body.innerHTML=event.memo;memo.appendChild(body);card.appendChild(memo);
    }
    const actions=text('div','sc-admin-event-actions');
+   if(event.auto){
+    card.appendChild(text('p','form-help','자동 연동 일정입니다. 일정 수정과 삭제는 모임·행사에서만 가능합니다.'));
+    const link=text('a','btn secondary small','모임·행사 수정하러 가기 →');
+    link.href='/admin/news.html?edit='+encodeURIComponent(event.news_post_id);
+    const memo=text('button','btn secondary small','관리자 메모 편집');memo.type='button';
+    memo.addEventListener('click',()=>{
+      const box=document.createElement('div');box.className='sc-admin-memo';
+      const editor=text('div','memo-editor');editor.contentEditable='true';editor.innerHTML=event.memo||'';editor.setAttribute('aria-label','관리자 메모');
+      editor.addEventListener('paste',ev=>{ev.preventDefault();document.execCommand('insertText',false,ev.clipboardData.getData('text/plain'));});
+      const save=text('button','btn small','메모 저장'),cancel=text('button','btn secondary small','닫기'),hint=text('p','form-help');
+      cancel.type=save.type='button';cancel.onclick=()=>{box.remove();memo.disabled=false;};
+      save.onclick=async()=>{save.disabled=true;try{
+        await api('/api/schedule-admin',{method:'PATCH',body:JSON.stringify({id:event.id,memo_only:true,memo:editor.innerHTML})});
+        await load(selectedDate);notice('관리자 메모를 저장했습니다.');
+      }catch(err){hint.textContent=err.message;save.disabled=false;}};
+      box.append(editor,hint,save,cancel);card.appendChild(box);memo.disabled=true;editor.focus();
+    });
+    actions.append(link,memo);card.appendChild(actions);return card;
+   }
    const edit=text('button','btn secondary small','수정');
    const del=text('button','btn danger small','삭제');
    edit.type='button';del.type='button';
@@ -449,7 +479,7 @@ td.actions{white-space:nowrap}
    const shows=items.filter(e=>e.category==='exhibition');
    bands=ExhibitionCalendar.layout(year,month,shows,items,holidays);
    const list=$('periodList');list.replaceChildren();$('periodManage').hidden=!shows.length;
-   for(const event of shows){const b=text('button','btn secondary small',event.title+' · '+interval(event));b.type='button';b.addEventListener('click',()=>editEvent(event));list.appendChild(b);}
+   for(const event of shows){const b=text('button','btn secondary small',event.title+' · '+interval(event));b.type='button';if(event.auto){b.textContent+=' · 모임·행사에서 관리';b.onclick=()=>{location.href='/admin/news.html?edit='+event.news_post_id;};}else b.addEventListener('click',()=>editEvent(event));list.appendChild(b);}
    render();
    if(focusDate&&focusDate.slice(0,7)===monthKey())showDay(focusDate);
    else{selectedDate=null;$('sc-detail-view').hidden=true;$('sc-month').hidden=false;}

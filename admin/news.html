@@ -123,7 +123,7 @@ tbody tr:last-child td{border-bottom:0}
       <select class="field filter" id="filter" aria-label="게시 상태 필터">
         <option value="all">전체 상태</option>
         <option value="ongoing">진행 중</option>
-        <option value="ended">종료</option>
+        <option value="ended">종료</option><option value="cancelled">취소</option>
       </select>
       <select class="field filter" id="filterType" aria-label="콘텐츠 유형 필터">
         <option value="all">전체 유형</option>
@@ -288,9 +288,17 @@ tbody tr:last-child td{border-bottom:0}
         <p class="note" id="editorFormatHint" aria-live="polite">글자를 선택한 뒤 글꼴·크기·색상을 바꾸면 즉시 적용됩니다. 저장 후 상세페이지에서도 유지됩니다.</p>
       </div>
       <div class="form-grid">
-        <div class="form-row"><label class="label" for="status">게시 상태</label><select class="field" id="status"><option value="ongoing">진행 중 · 홈페이지 진행 중 목록에 표시</option><option value="ended">종료 · 홈페이지와 지난 모임·행사 목록에 표시</option></select></div>
+        <div class="form-row"><label class="label" for="status">행사 상태</label><select class="field" id="status"><option value="ongoing">진행 중 · 홈페이지 진행 중 목록에 표시</option><option value="ended">종료 · 홈페이지와 지난 모임·행사 목록에 표시</option><option value="cancelled">취소 · 환불 관리</option></select></div>
         <div class="form-row"><label class="label" for="sort">게시 순서</label><input class="field" id="sort" type="number" step="1" value="0"><p class="note">값이 클수록 목록 상단에 표시됩니다.</p></div>
       </div>
+      <section id="cancelPanel" class="form-row date-panel" hidden>
+        <label class="label" for="cancelReason">취소 사유 (관리자 전용)</label>
+        <textarea id="cancelReason" class="field" rows="2" maxlength="2000"></textarea>
+        <label style="display:block;margin:16px 0"><input type="checkbox" id="showEnded" checked> 홈페이지 모임·행사에 종료로 표시</label>
+        <p class="note">체크를 해제하면 목록과 상세페이지가 비공개됩니다. 자동 등록 일정은 삭제하고 일정 정보와 메모는 보관합니다.</p>
+        <p id="cancelMoney" role="status" style="color:#992e20"></p>
+      </section>
+      <details id="savedPlan" class="form-row date-panel" hidden><summary>취소 전 일정 및 관리자 메모</summary><p id="savedDate"></p><div id="savedMemo"></div></details>
       <div class="preview-seo" id="seoPreview" aria-live="polite">
         <div class="seo-link">www.jakgastudio.com › news › 행사주소</div>
         <div class="seo-title" id="seoPreviewTitle">제주 독서모임·글쓰기 모임 | 작가작업실 JEJU</div>
@@ -306,6 +314,13 @@ tbody tr:last-child td{border-bottom:0}
 </section>
 </div>
 
+<dialog class="dialog-confirm" id="cancelCheck" aria-labelledby="cancelHeading">
+ <form method="dialog"><h2 id="cancelHeading">행사를 취소하시겠습니까?</h2>
+ <div id="cancelSummary" class="dialog-item" style="white-space:pre-line"></div>
+ <p id="cancelBalance" style="color:#a13c30"></p>
+ <p>참가자와 결제 기록은 유지됩니다. 실제 환불과 연락은 별도로 진행해 주세요.</p>
+ <div class="dialog-actions"><button class="btn secondary" value="back">돌아가기</button><button class="btn danger" value="ok">행사 취소 확정</button></div></form>
+</dialog>
 <dialog class="dialog-confirm" id="deleteDialog" aria-labelledby="deleteHeading">
   <h2 id="deleteHeading">모임·행사 삭제</h2>
   <p>이 행사를 삭제하시겠습니까?</p>
@@ -334,7 +349,7 @@ tbody tr:last-child td{border-bottom:0}
   const pendingPhotos=new Map();
   let cover = 0;
   let saving = false;
-  const statusNames = { ongoing:'진행 중', ended:'종료' };
+  const statusNames = { ongoing:'진행 중', ended:'종료', cancelled:'취소' };
   const eventNames={reading:'독서',writing:'글쓰기',exhibition:'전시',themed:'주제모임',special:'특별행사'};
   const operatorNames={studio:'작가작업실 JEJU 운영',rental:'대관 행사'};
   const operatorRow=$('organizerRow');
@@ -430,6 +445,13 @@ tbody tr:last-child td{border-bottom:0}
       String(p.title||'').toLocaleLowerCase('ko').includes(term));
     const area = $('listArea');
     area.replaceChildren();
+    const pending=summaries.filter(r=>r.pending);
+    if(pending.length){
+      const link=el('a','', '미환불 '+pending.reduce((s,x)=>s+x.pending,0)+'건 · '+won(pending.reduce((s,x)=>s+x.due,0))+'  |  전체 내역 확인 →');
+      link.href='/admin/participants.html?refunds=1';
+      link.style.cssText='display:block;margin-bottom:18px;padding:16px;background:#fff2e9;color:#922f1d;border-radius:6px;font-weight:600';
+      area.appendChild(link);
+    }
     if(!rows.length) {
       area.appendChild(el('div','empty-state', posts.length ? '검색 조건에 맞는 모임·행사가 없습니다.' : '아직 등록된 모임·행사가 없습니다. 새 모임·행사를 등록해 보세요.'));
     } else {
@@ -457,6 +479,13 @@ tbody tr:last-child td{border-bottom:0}
         const tdOperator=el('td');tdOperator.appendChild(el('span','event-class'+(p.operator_type==='rental'?' rental':''),operatorNames[p.operator_type]||'미분류'));tr.appendChild(tdOperator);
         const td1 = el('td');
         td1.appendChild(el('span','badge ' + (p.status === 'ongoing' ? 'public' : 'ended'), statusNames[p.status] || p.status));
+        const stats=summaryFor(p.id);
+        const display=p.display_status==='hidden'?'비공개':statusNames[p.display_status];
+        td1.appendChild(el('div','post-sub','홈페이지 '+display+' · '+(p.control.auto_id?'자동 연동':calendarRows(p).length?'수동 연결':'미연동')));
+        if(stats.pending||stats.planned){
+          const a=el('a','post-sub',stats.pending?'미환불 '+stats.pending+'건 · '+won(stats.due):'환불 완료');
+          a.style.color=stats.pending?'#aa3025':'#336744';a.href='/admin/participants.html?'+(stats.pending?'refunds=1&news='+p.id:'event='+stats.first);td1.appendChild(a);
+        }
         tr.appendChild(td1);
         tr.appendChild(el('td','note',dateText(p.updated_at)));
         const td3 = el('td');
@@ -474,10 +503,20 @@ tbody tr:last-child td{border-bottom:0}
   async function loadPosts() {
     $('counter').textContent = '게시물 조회 중…';
     const r = await api('/api/admin');
+    summaries=r.refunds||[];
     posts = Array.isArray(r.items) ? r.items : [];
     posts.sort((a,b) => new Date(b.updated_at||0) - new Date(a.updated_at||0));
     filterList();
+    const editId=new URLSearchParams(location.search).get('edit');
+    if(editId){history.replaceState(null,'',location.pathname);const post=posts.find(x=>x.id===editId);if(post)editPost(post);}
   }
+  window.addEventListener('focus',async()=>{
+    if(!token||saving)return;
+    try{const data=await api('/api/admin?action=refunds');summaries=data.refunds||[];
+      if(!$('listView').hidden)filterList();
+      if(!$('cancelPanel').hidden)$('cancelMoney').textContent=cancelNumbers($('postId').value);
+    }catch{}
+  });
   function addButton(parent, label, handler, disabled) {
     const b = el('button','btn secondary small',label);
     b.type='button';b.disabled=!!disabled;b.addEventListener('click',handler);parent.appendChild(b);
@@ -559,20 +598,54 @@ tbody tr:last-child td{border-bottom:0}
   function setCalendar(p){
     clearClockErrors();
     const rows=calendarRows(p);
-    const matches=rows.filter(e=>e.event_date===p.event_date_start&&e.category===(p.event_type==='exhibition'?'exhibition':p.operator_type==='rental'?'rental':'meeting'));
-    linkedEvent=rows.length===1?rows[0]:matches.length===1?matches[0]:null;
-    $('calOn').disabled=rows.length>1&&!linkedEvent;
+    linkedEvent=rows.find(e=>e.id===p.control?.auto_id)||null;
+    const saved=p?.control?.archive||null, seed=linkedEvent||(p?.control?.cancelled?saved:null);
+    $('showEnded').checked=p?.display_status!=='hidden';
+    $('cancelReason').value=p?.control?.reason||'';
+    $('savedPlan').hidden=!saved;$('savedPlan').open=false;
+    $('savedDate').textContent=saved?[saved.title,saved.event_date,saved.event_end_date||saved.start_time.slice(0,5)+'–'+saved.end_time.slice(0,5)].join(' · '):'';
+    $('savedMemo').textContent=saved?.memo?new DOMParser().parseFromString(saved.memo,'text/html').body.textContent:'관리자 메모 없음';
     $('calOn').checked=!!linkedEvent;
-    $('calTitle').value=linkedEvent?.title||'';
-    titleEdited=!!linkedEvent&&linkedEvent.title!==p.title;
-    $('calStart').value=linkedEvent&&linkedEvent.category!=='exhibition'?linkedEvent.start_time.slice(0,5):'';
-    $('calEnd').value=linkedEvent&&linkedEvent.category!=='exhibition'?linkedEvent.end_time.slice(0,5):'';
-    $('calDay').value=linkedEvent?.event_date||'';
-    $('calInfo').textContent=rows.length>1?(linkedEvent?'같은 날짜와 구분의 일정 1건만 연동합니다. 다른 일정은 월간 캘린더에서 관리하세요.':'여러 일정이 연결되어 있습니다. 월간 캘린더에서 개별 관리하세요.'):linkedEvent?'연결된 일정을 함께 수정합니다.':'선택하면 게시물 저장 시 일정도 등록됩니다.';
+    $('calTitle').value=seed?.title||'';
+    titleEdited=!!seed&&seed.title!==p.title;
+    $('calStart').value=seed&&seed.category!=='exhibition'?seed.start_time.slice(0,5):'';
+    $('calEnd').value=seed&&seed.category!=='exhibition'?seed.end_time.slice(0,5):'';
+    $('calDay').value=seed?.event_date||'';
+    $('calInfo').textContent=(linkedEvent?'자동 등록된 일정도 함께 수정합니다.':saved?'다시 등록하면 보관한 관리자 메모도 복원됩니다.':'선택하면 게시물 저장 시 일정도 등록됩니다.')+manualNote(p);
+    syncCancel();
+  }
+  let summaries=[];
+  const won=v=>Number(v).toLocaleString('ko-KR')+'원';
+  function summaryFor(id){
+    const list=summaries.filter(s=>id&&s.news_id===id),result={first:list[0]?.event_id};
+    for(const k of ['total','paid','received','planned','refunded','pending','due'])result[k]=list.reduce((a,r)=>a+Number(r[k]),0);
+    return result;
+  }
+  function manualNote(p){
+    const count=calendarRows(p).filter(x=>x.id!==p?.control?.auto_id).length;
+    return count?' 수동 연결 '+count+'건은 자동 변경되지 않습니다. 월간 캘린더에서 확인해 주세요.':'';
+  }
+  function cancelNumbers(id){
+    const r=summaryFor(id);
+    return '신청 '+r.total+'건 · 입금 '+r.paid+'건'+(r.received?' · 수납 '+won(r.received)+' · 환불 '+won(r.refunded)+' · 미환불 '+won(r.received-r.refunded):'');
+  }
+  function syncCancel(){
+    const off=$('status').value==='cancelled';
+    $('cancelPanel').hidden=!off;
+    $('calOn').disabled=off;
+    $('calOn').closest('.date-panel').hidden=off;
+    $('cancelMoney').textContent=cancelNumbers($('postId').value);
     refreshCalendar();
   }
+  $('status').addEventListener('change',syncCancel);
+  function askCancellation(p,payload){
+    const d=$('cancelCheck');if(d.open)return false;d.returnValue='';
+    $('cancelSummary').textContent=[payload.title,[payload.event_date_start,linkedEvent?.start_time?.slice(0,5),linkedEvent?.end_time?.slice(0,5)].filter(Boolean).join(' '),payload.show_ended?'홈페이지에 종료로 표시':'홈페이지 비공개',linkedEvent?'자동 일정 삭제 · 자유방문 시간 재계산':'자동 등록 일정 없음',manualNote(p)].filter(Boolean).join('\n');
+    $('cancelBalance').textContent=cancelNumbers(payload.id);
+    return new Promise(resolve=>{d.addEventListener('close',()=>resolve(d.returnValue==='ok'),{once:true});d.showModal();});
+  }
   function refreshCalendar(){
-    const on=$('calOn').checked, show=$('eventType').value==='exhibition',mode=$('dateMode').value;
+    const on=$('calOn').checked&&!$('calOn').disabled, show=$('eventType').value==='exhibition',mode=$('dateMode').value;
     const first=mode==='none'?'':$('eventDateStart').value,last=mode==='range'?$('eventDateEnd').value:'';
     const fixed=mode==='day'||(show&&mode==='range');
     $('calFields').hidden=!on;$('calTimes').hidden=show;
@@ -651,7 +724,7 @@ tbody tr:last-child td{border-bottom:0}
   function confirmDeletion(p){
     return new Promise(resolve=>{
       const dlg=$('deleteDialog');
-      $('deleteItemTitle').textContent=p.title;
+      $('deleteItemTitle').textContent=p.title+' · '+(p.control.auto_id?'자동 일정 1건과 메모 삭제. ':'')+manualNote(p)+' 참가자 '+summaryFor(p.id).total+'건 및 결제·환불 기록은 보존합니다. 미환불 '+won(summaryFor(p.id).due);
       let decided=false;
       const finish=value=>{if(decided)return;decided=true;cleanup();dlg.close();resolve(value);};
       const cancel=()=>finish(false),accept=()=>finish(true);
@@ -669,11 +742,9 @@ tbody tr:last-child td{border-bottom:0}
   }
   async function deletePost(p) {
     if(!await confirmDeletion(p))return;
-    const rows=calendarRows(p);
-    if(rows.length>1&&!confirm('연결된 일정 '+rows.length+'건은 캘린더에 남습니다. 게시물만 삭제할까요?'))return;
-    const remove=rows.length===1&&confirm('연결된 일정도 삭제할까요? 취소를 누르면 일정은 유지하고 게시물만 삭제합니다.');
+    // Automatic entries are owned by the post. Manual entries stay intact.
     try{
-      await api('/api/admin?id='+encodeURIComponent(p.id)+(remove?'&remove_event='+encodeURIComponent(rows[0].id):''),{method:'DELETE'});
+      await api('/api/admin?id='+encodeURIComponent(p.id)+'&version='+encodeURIComponent(p.updated_at),{method:'DELETE'});
       message('모임·행사가 삭제되었습니다.');
       await loadPosts();
     }catch(e){message('삭제 실패: '+e.message,true);}
@@ -818,23 +889,33 @@ tbody tr:last-child td{border-bottom:0}
     const price=$('feeType').value==='paid'?Number($('feeAmount').value):$('feeType').value==='free'?0:null;
     if($('feeType').value==='paid'&&(!Number.isSafeInteger(price)||price<1||price>10000000))return message('1인 참가비는 1~10,000,000원의 정수로 입력해 주세요.',true);
     const payload={id,price_krw:price,title:$('title').value.trim(),slug:$('slug').value.trim(),content:$('content').innerHTML,images:imgs.slice(),cover_index:cover,status:$('status').value,sort_order:Number($('sort').value)||0,date_mode:mode,event_date_start:start,event_date_end:end,event_type:$('eventType').value,operator_type:$('operatorType').value,external_organizer:$('externalOrganizer').value.trim()};
-    if($('calOn').checked){
+    const original=posts.find(p=>p.id===id);
+    Object.assign(payload,{workflow_version:2,news_version:original?.updated_at,show_ended:$('showEnded').checked,reason:$('cancelReason').value});
+    if(payload.status==='cancelled'){
+      if(id){
+       try{summaries=(await api('/api/admin?action=refunds')).refunds;}
+       catch{alert('환불 내역을 확인하지 못했습니다. 다시 시도해 주세요.');return;}
+      }
+      if(linkedEvent)payload.calendar={action:'remove',id:linkedEvent.id,version:linkedEvent.updated_at};
+      if(!await askCancellation(original,payload))return;
+    }else if($('calOn').checked){
       if(!validateClocks())return;
       refreshCalendar();
       const day=$('calDay').value,from=$('calStart').value,to=$('calEnd').value;
       if(!day||day<'2026-10-22'||day>'2100-12-31')return message('캘린더 일정 날짜를 확인해 주세요.',true);
       payload.calendar={action:'save',id:linkedEvent?.id||null,version:linkedEvent?.updated_at,day,title:$('calTitle').value.trim()||payload.title,start:from,end:to};
     }else if(linkedEvent){
-      const remove=confirm('연결된 일정도 삭제할까요? 취소를 누르면 일정은 유지하고 연결만 해제합니다.');
-      payload.calendar={action:remove?'remove':'detach',id:linkedEvent.id,version:linkedEvent.updated_at};
+      if(!confirm('자동 등록된 일정과 관리자 메모가 삭제됩니다. 게시물은 유지됩니다. 연동을 해제할까요?'))return;
+      payload.calendar={action:'remove',id:linkedEvent.id,version:linkedEvent.updated_at};
     }
+    if(original?.control.cancelled&&payload.status!=='cancelled'&&!confirm('행사 상태를 변경합니다. '+(payload.calendar?'일정을 다시 등록합니다.':'캘린더에 다시 등록하지 않습니다.')+' 기존 환불 기록은 유지됩니다. 계속할까요?'))return;
     saving=true;$('saveBtn').disabled=true;message('게시물을 저장하는 중…');
     try {
       payload.images=await uploadPendingPhotos(payload.images);
       await api('/api/admin',{method:id?'PATCH':'POST',body:JSON.stringify(payload)});
       resetForm();show('listView');await loadPosts();
       message(id?'수정 내용을 저장했습니다.':'새 모임·행사를 등록했습니다.');
-    } catch(err) {message('저장 실패: '+err.message,true);}
+    } catch(err) {message('저장 실패: '+err.message,true);$('message').scrollIntoView({block:'center'});}
     finally {saving=false;$('saveBtn').disabled=false;}
   });
   async function restoreAdminSession(){
