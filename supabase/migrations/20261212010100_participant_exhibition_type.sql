@@ -1,0 +1,1 @@
+ALTER TABLE public.participant_events DROP CONSTRAINT participant_events_event_type_check, ADD CONSTRAINT participant_events_event_type_check CHECK (event_type IN ('reading','writing','exhibition','themed','special','other'));

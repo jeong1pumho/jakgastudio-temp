@@ -101,7 +101,7 @@ module.exports=async(req,res)=>{try{
   const event_type=String(b.event_type||'').trim();
   const operator_type=String(b.operator_type||'').trim();
   const external_organizer=operator_type==='rental'?String(b.external_organizer||'').trim():null;
-  if(!['reading','writing','themed','special'].includes(event_type))
+  if(!['reading','writing','exhibition','themed','special'].includes(event_type))
    return send(res,400,{error:'콘텐츠 유형을 선택해 주세요.'});
   if(!['studio','rental'].includes(operator_type))
    return send(res,400,{error:'운영 구분을 선택해 주세요.'});

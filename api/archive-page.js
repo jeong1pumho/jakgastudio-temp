@@ -3,7 +3,7 @@ const {displayBrand}=require('../lib/seo');
 const {nav,pageHeading}=require('../lib/home-content');
 const {root,key,ready,esc,selected}=require('../lib/core');
 const {origin,robots,safeImage,faviconLinks}=require('../lib/seo');
-const typeNames={reading:'독서',writing:'글쓰기',themed:'주제모임',special:'특별행사'};
+const typeNames={reading:'독서',writing:'글쓰기',exhibition:'전시',themed:'주제모임',special:'특별행사'};
 const opNames={studio:'작가작업실 JEJU 운영',rental:'대관 행사'};
 function formatDate(s){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(s||'')))return '';

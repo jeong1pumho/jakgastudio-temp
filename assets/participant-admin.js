@@ -2,7 +2,7 @@
  'use strict';
  const $=id=>document.getElementById(id),app=$('participant-app'),dialog=$('participant-dialog'),form=$('participant-form'),session=window.JAKAdminSession;
  const state={news:[],events:[],persons:[],registrations:[],templates:[],history:[],tab:'events',eventId:null,personId:null,selected:new Set(),filters:{month:'',type:'',status:'',q:''},personSearch:'',regSearch:'',regStatus:'',modal:null,busy:false};
- const types={reading:'독서',writing:'글쓰기',themed:'주제모임',special:'특별행사',other:'기타'};
+ const types={reading:'독서',writing:'글쓰기',exhibition:'전시',themed:'주제모임',special:'특별행사',other:'기타'};
  const operators={studio:'자체 운영',rental:'외부 주최·대관',other:'기타'};
  const eventStatus={open:'모집 중',closed:'모집 마감',ended:'종료',cancelled:'취소'};
  const application={applied:'신청',confirmed:'확정',waiting:'대기',cancelled:'취소'};

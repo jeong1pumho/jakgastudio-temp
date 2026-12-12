@@ -1,0 +1,1 @@
+ALTER TABLE public.news_posts DROP CONSTRAINT news_posts_event_type_values, ADD CONSTRAINT news_posts_event_type_values CHECK (event_type IS NULL OR event_type IN ('reading','writing','exhibition','themed','special'));
