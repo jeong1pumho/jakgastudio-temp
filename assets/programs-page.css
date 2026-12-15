@@ -62,15 +62,66 @@
 @media(max-width:650px){.program-detail-page .program-editorial-header{padding-bottom:32px;margin-bottom:28px}.program-detail-page .program-editorial-header h2{font-size:36px;margin-bottom:20px}.program-editorial-grid{display:block}.program-editorial-sidebar{display:flex;flex-direction:row;overflow-x:auto;gap:7px;margin:0 0 32px;padding:0 0 10px;scrollbar-width:thin;scroll-snap-type:x proximity}.program-editorial-nav-link{min-height:44px;white-space:nowrap;flex:none;border-bottom:0;background:#f5f5f0;border-radius:3px;scroll-snap-align:start;padding:10px 15px;font-size:14px}.program-editorial-article h1{font-size:29px}.program-editorial-body{font-size:16px;line-height:1.92;margin-top:34px}.program-editorial-actions{gap:10px}.program-editorial-button{font-size:14px;padding:9px 14px;gap:10px}.program-editorial-photos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:45px}.program-editorial-photos img{aspect-ratio:3/4}}
 
 /* Balance the space above and below the rental-case divider. */
-.program-editorial-grid + .program-cases{margin-top:92px}
-@media(max-width:800px){.program-editorial-grid + .program-cases{margin-top:60px}}
+.rental-guide + .program-cases{margin-top:92px}
+@media(max-width:800px){.rental-guide + .program-cases{margin-top:60px}}
 
 /* Mobile rental detail: title and description precede the existing case cards. */
 @media(max-width:650px){
-  .program-editorial-grid + .program-cases{grid-template-areas:"title" "description" "cards" "action";row-gap:0}
-  .program-editorial-grid + .program-cases > .program-cases-intro{display:contents}
-  .program-editorial-grid + .program-cases > .program-cases-intro > h2{grid-area:title}
-  .program-editorial-grid + .program-cases > .program-cases-intro > p{grid-area:description}
-  .program-editorial-grid + .program-cases > .program-case-list{grid-area:cards;margin-bottom:36px}
-  .program-editorial-grid + .program-cases > .program-cases-intro > .program-button{grid-area:action;justify-self:start}
+  .rental-guide + .program-cases{grid-template-areas:"title" "description" "cards" "action";row-gap:0}
+  .rental-guide + .program-cases > .program-cases-intro{display:contents}
+  .rental-guide + .program-cases > .program-cases-intro > h2{grid-area:title}
+  .rental-guide + .program-cases > .program-cases-intro > p{grid-area:description}
+  .rental-guide + .program-cases > .program-case-list{grid-area:cards;margin-bottom:36px}
+  .rental-guide + .program-cases > .program-cases-intro > .program-button{grid-area:action;justify-self:start}
+}
+
+/* Space rental details, preceding the existing case list. */
+.rental-guide{font:17px/1.75 KakaoSite,sans-serif;color:#303b35;letter-spacing:-.025em;word-break:keep-all;overflow-wrap:anywhere}
+.rental-guide>section{display:grid;grid-template-columns:30% 70%;padding-top:66px;margin-top:66px;border-top:1px solid #99ae9b}
+.rental-guide em{font:italic 30px Georgia,serif;color:#627f66}
+.rental-guide h2{font-size:30px;color:#153c2c;line-height:1.42;margin:14px 0 0;letter-spacing:-.05em}
+.rental-guide .rg-row{display:grid;grid-template-columns:150px minmax(0,1fr);border-top:1px solid #dcded5;padding:19px 0}
+.rental-guide .rg-row:first-child{padding-top:0;border:none}
+.rental-guide h3,.rental-guide b,.rental-guide th,.rental-guide caption{color:#174632;font-weight:700}
+.rental-guide h3{font-size:inherit;margin:0}
+.rental-guide p{margin:10px 0 0}
+.rental-guide p:first-child,.rental-guide .rg-sale{margin-top:0}
+.rental-guide .rg-steps{color:#16432e;font-weight:bold;margin-bottom:14px}
+.rental-guide ul{list-style:none;padding:0;margin:0}
+.rental-guide li{white-space:pre-wrap;padding-left:14px;text-indent:-14px}
+.rental-guide p+ul{margin-top:14px}
+.rental-guide .rg-contact{background:#194532;display:flex;align-items:center;gap:30px;padding:21px 25px;margin-top:12px}
+.rental-guide .rg-contact a{color:white;text-decoration:none}
+.rental-guide .rg-contact a:hover{text-decoration:underline}
+.rental-guide .rg-contact a:focus-visible{outline:2px solid white;outline-offset:3px}
+.rental-guide .rg-contact a+a{border-left:1px solid #79907e;padding-left:30px}
+.rental-guide .rg-lead{margin-bottom:26px;font-size:18px}
+.rental-guide .rg-rack{background:white;padding:22px;display:grid;grid-template-columns:39% minmax(0,1fr);gap:24px;align-items:center;margin:9px 0 24px}
+.rental-guide .rg-rack img{width:100%;height:auto;display:block}
+.rental-guide table{border-collapse:collapse;width:100%;font-size:16px;text-align:left}
+.rental-guide caption{text-align:left;font-size:20px;margin-bottom:14px}
+.rental-guide th,.rental-guide td{border-block:1px solid #dcded5;padding:8px 0;text-align:left}
+.rental-guide th{width:136px}
+.rental-guide .rg-rack p{font-size:15px;color:#536950}
+@media(max-width:1050px){
+ .rental-guide>section{display:block}
+ .rental-guide h2{margin:5px 0 25px}
+ .rental-guide h2 br{display:none}
+}
+@media(max-width:700px){
+ .rental-guide{font-size:16px}
+ .rental-guide>section{padding-top:38px;margin-top:42px}
+ .rental-guide h2{font-size:24px}
+ .rental-guide em{font-size:23px}
+ .rental-guide .rg-row{display:block;padding:16px 0}
+ .rental-guide h3{margin-bottom:5px}
+ .rental-guide .rg-contact{display:block;padding:17px 19px}
+ .rental-guide .rg-contact a{display:block}
+ .rental-guide .rg-contact a+a{border:0;border-top:1px solid #79907e;padding:10px 0 0;margin-top:10px}
+ .rental-guide .rg-rack{display:block;padding:15px}
+ .rental-guide .rg-rack img{margin-bottom:10px}
+ .rental-guide table{font-size:14px}
+ .rental-guide th{width:110px}
+ .rental-guide .rg-lead{font-size:16px}
+ .rental-guide .rg-steps{font-size:15px;word-spacing:-2px}
 }
