@@ -103,6 +103,7 @@
   .author-editorial-book figure{grid-row:1}
   .author-editorial-book h3 span{white-space:normal}
   .author-editorial-book .book-intro,.author-editorial-book .author-editorial-store{grid-column:1/-1;margin:0 0 0 23px}
+  .author-editorial-book .book-intro{margin-top:16px}
   .book-intro::before,.book-intro p:last-child::after{width:17px;height:15px}
   .book-intro::before{right:calc(100% + 6px)}
   .author-editorial-book .book-intro p:last-child{margin-bottom:0}
