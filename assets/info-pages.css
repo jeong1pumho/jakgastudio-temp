@@ -72,7 +72,7 @@
 .author-editorial-prose{color:#50574e}
 .author-editorial-publications{padding:clamp(30px,5vw,64px) 0;border-top:1px solid #ded6c9}
 .author-editorial-book-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:26px}
-.author-editorial-book{display:grid;grid-template-columns:clamp(86px,8vw,108px) minmax(0,1fr);column-gap:58px;grid-template-rows:auto 1fr auto;background:#eee7dc;padding:clamp(16px,2.5vw,32px);align-items:start}
+.author-editorial-book{display:grid;grid-template-columns:clamp(108px,100% - 340px,148px) minmax(0,1fr);column-gap:58px;grid-template-rows:auto 1fr auto;background:#eee7dc;padding:clamp(16px,2.5vw,32px);align-items:start}
 .author-editorial-book figure{margin:0;grid-row:1/4}
 .author-editorial-book h3 span{white-space:nowrap}
 .author-editorial-book .book-intro{position:relative;margin:12px 0 4px}
