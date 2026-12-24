@@ -499,14 +499,15 @@ tbody tr:last-child td{border-bottom:0}
       });
       table.appendChild(tbody);area.appendChild(table);
     }
-    $('counter').textContent = '전체 ' + posts.length + '개 · 표시 ' + rows.length + '개  |  최근 수정순';
+    $('counter').textContent = '전체 ' + posts.length + '개 · 표시 ' + rows.length + '개  |  행사 시작일 내림차순';
   }
   async function loadPosts() {
     $('counter').textContent = '게시물 조회 중…';
     const r = await api('/api/admin');
     summaries=r.refunds||[];
     posts = Array.isArray(r.items) ? r.items : [];
-    posts.sort((a,b) => new Date(b.updated_at||0) - new Date(a.updated_at||0));
+    posts.sort((a,b) => (b.event_date_start || '').localeCompare(a.event_date_start || '') ||
+      new Date(b.updated_at||0) - new Date(a.updated_at||0));
     filterList();
     const editId=new URLSearchParams(location.search).get('edit');
     if(editId){history.replaceState(null,'',location.pathname);const post=posts.find(x=>x.id===editId);if(post)editPost(post);}
