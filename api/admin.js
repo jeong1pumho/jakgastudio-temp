@@ -112,7 +112,7 @@ module.exports=async(req,res)=>{try{
   const external_organizer=operator_type==='rental'?String(b.external_organizer||'').trim():null;
   if(!['reading','writing','exhibition','themed','special'].includes(event_type))
    return send(res,400,{error:'콘텐츠 유형을 선택해 주세요.'});
-  if(!['studio','rental'].includes(operator_type))
+  if(!['studio','rental','external'].includes(operator_type))
    return send(res,400,{error:'운영 구분을 선택해 주세요.'});
   if(operator_type==='rental'&&(!external_organizer||external_organizer.length>160))
    return send(res,400,{error:'대관 행사 주최자 이름을 1~160자로 입력해 주세요.'});

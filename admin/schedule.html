@@ -128,7 +128,7 @@ td.actions{white-space:nowrap}
      <select class="field" id="contentType" required><option value="">유형 선택</option><option value="reading">독서</option><option value="writing">글쓰기</option><option value="exhibition">전시</option><option value="themed">주제모임</option><option value="special">특별행사</option></select>
     </div>
     <div class="field-row" id="operatorRow"><label for="operatorType">운영 구분</label>
-     <select class="field" id="operatorType" required><option value="">운영 구분 선택</option><option value="studio">작가작업실 JEJU 운영</option><option value="rental">대관 행사</option></select>
+     <select class="field" id="operatorType" required><option value="">운영 구분 선택</option><option value="studio">작가작업실 JEJU 운영</option><option value="rental">대관 행사</option><option value="external">외부 행사</option></select>
     </div>
     <div class="field-row"><label for="eventDate">날짜</label><div class="date-with-weekday"><input class="field" id="eventDate" type="date" min="2026-10-22" required><span id="eventWeekday" class="weekday-value" aria-live="polite"></span></div></div>
     <div class="field-row" id="periodRow" hidden><label for="periodEnd">전시 종료일</label><input class="field" id="periodEnd" type="date" max="2100-12-31"></div>
@@ -211,7 +211,7 @@ td.actions{white-space:nowrap}
 
 </section>
 </div>
-<script src="/assets/exhibition-calendar.js?v=1"></script>
+<script src="/assets/exhibition-calendar.js?v=external-1"></script>
 <script src="/assets/admin-session.js?v=refresh"></script>
 <script>
 (()=>{'use strict';
@@ -222,6 +222,7 @@ td.actions{white-space:nowrap}
   const start=$('eventDate').value,end=$('periodEnd').value;
   $('periodEnd').min=start;
   const help=$('periodHelp');
+  if($('operatorType').value==='external'){help.textContent='외부 전시는 휴무·임시휴무일에도 표시됩니다.';return;}
   help.textContent='휴무·임시휴무일은 자동 제외됩니다.';
   if($('eventType').value!=='exhibition'||!start||!end||end<start||end>'2100-12-31')return;
   try{
@@ -273,10 +274,10 @@ td.actions{white-space:nowrap}
   syncLink();
  }
  function syncLink(){
-  const enabled=$('eventType').value==='custom'||($('entryMode').value==='event'&&$('operatorType').value==='studio');
+  const enabled=$('eventType').value==='custom'||($('entryMode').value==='event'&&['studio','external'].includes($('operatorType').value));
   for(const option of $('newsPostSelect').options){
    const post=newsOptions.find(p=>p.id===option.value);
-   option.hidden=!!(post&&$('entryMode').value==='event'&&$('contentType').value&&post.event_type!==$('contentType').value);
+   option.hidden=!!(post&&post.operator_type!==($('entryMode').value==='event'?$('operatorType').value:'studio'))||!!(post&&$('entryMode').value==='event'&&$('contentType').value&&post.event_type!==$('contentType').value);
    if(option.hidden&&option.selected)$('newsPostSelect').value='';
   }
   $('newsLinkRow').hidden=!enabled;
@@ -336,7 +337,7 @@ td.actions{white-space:nowrap}
  function dayEvents(y,m,d){
   const date=dayKey(y,m,d);
   if(date<OPEN_DATE)return{preOpen:true,closed:false,events:[]};
-  const busy=items.filter(x=>x.category!=='exhibition'&&x.event_date===date).sort((a,b)=>a.start_time.localeCompare(b.start_time));
+  const busy=items.filter(x=>!ExhibitionCalendar.isBand(x)&&x.event_date===date).sort((a,b)=>a.start_time.localeCompare(b.start_time));
   const opening=busy.find(x=>x.category==='opening');
   if(opening)return{opening:true,closed:false,events:[opening]};
   const closure=busy.find(x=>x.category==='closure');
@@ -405,7 +406,7 @@ td.actions{white-space:nowrap}
  }
  function detailCard(event){
   const card=text('article','sc-detail '+shade(event));
-  card.append(text('div','sc-detail-kind',event.event_type?typeNames[event.event_type]+' · '+(event.operator_type==='studio'?'작가작업실 JEJU 운영':'대관 행사'):kind(event)),
+  card.append(text('div','sc-detail-kind',event.event_type?typeNames[event.event_type]+' · '+(event.operator_type==='studio'?'작가작업실 JEJU 운영':event.operator_type==='external'?'외부 행사':'대관 행사'):kind(event)),
     text('div','sc-detail-title',event.title),
     text('div','sc-detail-clock',interval(event)));
   if(event.lunch_excluded)card.appendChild(text('div','sc-detail-lunch','(점심시간 12-13시)'));
@@ -463,10 +464,11 @@ td.actions{white-space:nowrap}
   $('sc-month').hidden=true;$('sc-detail-view').hidden=false;
   $('sc-detail-date').textContent=y+'년 '+m+'월 '+d+'일 ('+weekdays[dayOf(y,m,d)]+')';
   const area=$('sc-detail-events');area.replaceChildren();
+  for(const {event} of bands[d]||[])area.appendChild(detailCard(event));
   if(info.holiday)area.appendChild(text('div','sc-closed-detail',info.holiday+(info.closed?' · 휴무입니다.':'')));
   if(info.closed&&info.holiday)return;
   if(info.closed&&!info.temporaryClosed){area.appendChild(text('div','sc-closed-detail','정기휴무 · 일요일과 월요일은 쉽니다.'));return;}
-  for(const {event} of bands[d]||[])area.appendChild(detailCard(event));
+
   for(const e of info.events)area.appendChild(detailCard(e));
  }
  async function load(focusDate=null,{restoring=false}={}){
@@ -477,7 +479,7 @@ td.actions{white-space:nowrap}
    items=Array.isArray(data.items)?data.items:[];
    holidays=data.holidays||{};newsOptions=Array.isArray(data.news_options)?data.news_options:[];fillNewsOptions();
    const shows=items.filter(e=>e.category==='exhibition');
-   bands=ExhibitionCalendar.layout(year,month,shows,items,holidays);
+   bands=ExhibitionCalendar.layout(year,month,items.filter(ExhibitionCalendar.isBand),items,holidays);
    const list=$('periodList');list.replaceChildren();$('periodManage').hidden=!shows.length;
    for(const event of shows){const b=text('button','btn secondary small',event.title+' · '+interval(event));b.type='button';if(event.auto){b.textContent+=' · 모임·행사에서 관리';b.onclick=()=>{location.href='/admin/news.html?edit='+event.news_post_id;};}else b.addEventListener('click',()=>editEvent(event));list.appendChild(b);}
    render();
@@ -542,7 +544,7 @@ td.actions{white-space:nowrap}
   if(category!=='exhibition'&&!closure&&(!validTime.test(start)||!validTime.test(end)||end<=start))
     return notice('시간을 24시간 형식(HH:MM)으로 입력하고 종료시간을 시작시간보다 늦게 설정해 주세요.',true);
   const from=closure?'00:00':start,to=closure?'24:00':end;
-  const overlap=category!=='exhibition'&&items.find(x=>x.category!=='exhibition'&&x.id!==id&&x.event_date===date&&hhmm(x.start_time)<to&&from<hhmm(x.end_time));
+  const overlap=!($('entryMode').value==='event'&&$('operatorType').value==='external')&&category!=='exhibition'&&items.find(x=>!ExhibitionCalendar.isBand(x)&&x.id!==id&&x.event_date===date&&hhmm(x.start_time)<to&&from<hhmm(x.end_time));
   if(overlap)return notice('등록 불가: '+overlap.title+' ('+(overlap.category==='closure'?'종일 휴무':hhmm(overlap.start_time)+'–'+hhmm(overlap.end_time))+') 일정과 겹칩니다.',true);
   const memo=$('memoEditor').innerHTML.trim();
   if(memo.length>30000)return notice('메모가 너무 깁니다. 내용을 줄여 주세요.',true);

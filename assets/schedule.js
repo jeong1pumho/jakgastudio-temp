@@ -23,7 +23,7 @@
  const text=(tag,className,value)=>{const e=document.createElement(tag);if(className)e.className=className;if(value!==undefined)e.textContent=value;return e;};
  const eventTitle=e=>String(e.title??'');
  const contentNames={reading:'독서',writing:'글쓰기',exhibition:'전시',themed:'주제모임',special:'특별행사'};
- const heading=e=>contentNames[e.event_type]&&e.operator_type ? contentNames[e.event_type]+' · '+(e.operator_type==='studio'?'작가작업실 JEJU 운영':'대관 행사') : titleFor(e);
+ const heading=e=>contentNames[e.event_type]&&e.operator_type ? contentNames[e.event_type]+' · '+(e.operator_type==='studio'?'작가작업실 JEJU 운영':e.operator_type==='external'?'외부 행사':'대관 행사') : titleFor(e);
  const titleFor=e=>e.category==='custom'?e.category_label||'기타':names[e.category]||'기타';
  const classFor=e=>Object.prototype.hasOwnProperty.call(names,e.category)?e.category:'custom';
  const rangeFor=e=>e.category==='closure'?'종일 휴무':e.start_time.slice(0,5)+'–'+e.end_time.slice(0,5);
@@ -115,6 +115,12 @@
   $('sc-month').hidden=true;$('sc-detail-view').hidden=false;
   $('sc-detail-date').textContent=y+'년 '+m+'월 '+d+'일 ('+weekdays[dow]+')';
   const list=$('sc-detail-events');list.replaceChildren();
+  for(const {event} of bands[d]||[]){
+   const card=text('article','sc-detail exhibition');
+   card.append(text('div','sc-detail-kind',event.operator_type?heading(event):'전시'),text('div','sc-detail-title',event.title),text('div','sc-detail-clock',event.event_end_date?event.event_date+' – '+event.event_end_date:rangeFor(event)));
+   if(event.news_path){const link=text('a','sc-event-link','행사 상세 보기 →');link.href=event.news_path;card.appendChild(link);}
+   list.appendChild(card);
+  }
   if(data.temporaryClosed){
     const event=data.events[0],card=text('article','sc-detail closure');
     card.append(
@@ -125,12 +131,6 @@
     list.appendChild(card);return;
   }
   if(data.closed){list.appendChild(text('div','sc-closed-detail',data.holiday?data.holiday+' · 휴무입니다.':'정기휴무 · 일요일과 월요일은 쉽니다.'));return;}
-  for(const {event} of bands[d]||[]){
-   const card=text('article','sc-detail exhibition');
-   card.append(text('div','sc-detail-kind',event.operator_type?heading(event):'전시'),text('div','sc-detail-title',event.title),text('div','sc-detail-clock',event.event_date+' – '+event.event_end_date));
-   if(event.news_path){const link=text('a','sc-event-link','행사 상세 보기 →');link.href=event.news_path;card.appendChild(link);}
-   list.appendChild(card);
-  }
   for(const e of data.events){
     const card=text('article','sc-detail '+classFor(e));
     card.append(text('div','sc-detail-kind',heading(e)),text('div','sc-detail-title',eventTitle(e)),text('div','sc-detail-clock',rangeFor(e)));
@@ -155,10 +155,11 @@
    if(!response.ok)throw Error(data.error||'일정 조회에 실패했습니다.');
    if(id!==currentRequest)return;
    holidays=data.holidays||{};
-   exhibitions=data.exhibitions||[];
+   exhibitions=[...(data.exhibitions||[]),...(data.items||[]).filter(ExhibitionCalendar.isBand)];
    bands=ExhibitionCalendar.layout(year,month,exhibitions,data.items||[],holidays);
    records=new Map();
    for(const item of (data.items||[])){
+    if(ExhibitionCalendar.isBand(item))continue;
     if(typeof item.event_date!=='string')continue;
     if(!records.has(item.event_date))records.set(item.event_date,[]);
     records.get(item.event_date).push(item);

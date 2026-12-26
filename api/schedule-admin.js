@@ -50,7 +50,7 @@ module.exports=async(req,res)=>{
      '&order=event_date.asc,start_time.asc&limit=500','GET',undefined,token);
    const year=Number(req.query.month.slice(0,4));
    const holidays=year>=MIN_YEAR&&year<=MAX_YEAR?holidaysForYear(year):{};
-   const options=await query('/rest/v1/news_posts?select=id,title,event_type,operator_type,event_date_start,status&operator_type=eq.studio&published_at=not.is.null&status=in.(ongoing,ended)&order=created_at.desc&limit=300','GET',undefined,token);
+   const options=await query('/rest/v1/news_posts?select=id,title,event_type,operator_type,event_date_start,status&operator_type=in.(studio,external)&published_at=not.is.null&status=in.(ongoing,ended)&order=created_at.desc&limit=300','GET',undefined,token);
    const normalized=normalize(items);
   const linked=normalized.filter(x=>x.news_post_id);
   if(linked.length){
@@ -99,7 +99,7 @@ module.exports=async(req,res)=>{
   const memo=cleanHtml(memoInput);
   if(memo.length>30000)return send(res,400,{error:'메모가 너무 깁니다. 서식을 줄여주세요.'});
   const classified=['meeting','rental','exhibition'].includes(b.category);
-  if(classified&&(!['reading','writing','exhibition','themed','special'].includes(b.event_type)||!['studio','rental'].includes(b.operator_type)||
+  if(classified&&(!['reading','writing','exhibition','themed','special'].includes(b.event_type)||!['studio','rental','external'].includes(b.operator_type)||
    b.category!==(b.event_type==='exhibition'?'exhibition':b.operator_type==='rental'?'rental':'meeting')))
    return send(res,400,{error:'콘텐츠 유형과 운영 구분을 확인해 주세요.'});
   const eligible=b.operator_type!=='rental'&&['meeting','custom','exhibition'].includes(b.category);
@@ -107,7 +107,7 @@ module.exports=async(req,res)=>{
   if(newsPostId&&!validId(newsPostId))return send(res,400,{error:'모임·행사 연결 ID가 올바르지 않습니다.'});
   if(newsPostId){
    const posts=await query('/rest/v1/news_posts?select=id&id=eq.'+encodeURIComponent(newsPostId)+
-    '&operator_type=eq.studio&published_at=not.is.null&status=in.(ongoing,ended)&limit=1','GET',undefined,token);
+    '&operator_type=eq.'+(b.operator_type==='external'&&b.category!=='custom'?'external':'studio')+'&published_at=not.is.null&status=in.(ongoing,ended)&limit=1','GET',undefined,token);
    if(!posts.length)return send(res,400,{error:'공개된 모임·행사 게시물만 연결할 수 있습니다.'});
   }
   const id=req.method==='PATCH'?b.id:null;

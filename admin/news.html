@@ -134,7 +134,7 @@ tbody tr:last-child td{border-bottom:0}
       </select>
       <select class="field filter" id="filterOperator" aria-label="운영 구분 필터">
         <option value="all">전체 운영</option>
-        <option value="studio">작가작업실 JEJU 운영</option><option value="rental">대관 행사</option>
+        <option value="studio">작가작업실 JEJU 운영</option><option value="rental">대관 행사</option><option value="external">외부 행사</option>
         <option value="legacy">미분류(기존 글)</option>
       </select>
     </div>
@@ -168,7 +168,7 @@ tbody tr:last-child td{border-bottom:0}
         <div class="form-row"><label class="label" for="operatorType">운영 구분</label>
           <select class="field" id="operatorType" required>
             <option value="">운영 구분 선택</option><option value="studio">작가작업실 JEJU 운영</option>
-            <option value="rental">대관 행사</option>
+            <option value="rental">대관 행사</option><option value="external">외부 행사</option>
           </select><p class="note">대관 행사에서는 공간 제공과 실제 주최자를 구분합니다.</p></div>
       </div>
       <div class="form-row"><label class="label" for="feeType">참가비 구분</label>
@@ -352,7 +352,7 @@ tbody tr:last-child td{border-bottom:0}
   let saving = false;
   const statusNames = { ongoing:'진행 중', ended:'종료', cancelled:'취소' };
   const eventNames={reading:'독서',writing:'글쓰기',exhibition:'전시',themed:'주제모임',special:'특별행사'};
-  const operatorNames={studio:'작가작업실 JEJU 운영',rental:'대관 행사'};
+  const operatorNames={studio:'작가작업실 JEJU 운영',rental:'대관 행사',external:'외부 행사'};
   const operatorRow=$('organizerRow');
   function syncOperator(){
     const rental=$('operatorType').value==='rental';
@@ -661,7 +661,7 @@ tbody tr:last-child td{border-bottom:0}
     if(!titleEdited)$('calTitle').value=$('title').value;
     const op=$('operatorType').value, type=$('eventType');
     const summary=[type.value?type.selectedOptions[0].text:'',op?$('operatorType').selectedOptions[0].text:'',day.value,show&&last?'~ '+last:show?'':[$('calStart').value,$('calEnd').value].filter(Boolean).join('–'),$('calTitle').value||$('title').value].filter(Boolean);
-    $('calPreview').textContent=summary.join(' · ')+(op==='rental'?' | 일정만 표시됩니다.':op==='studio'?' | 행사 상세 보기가 연결됩니다.':'');
+    $('calPreview').textContent=summary.join(' · ')+(op==='rental'?' | 일정만 표시됩니다.':['studio','external'].includes(op)?' | 행사 상세 보기가 연결됩니다.':'');
   }
   $('calTitle').addEventListener('input',()=>{titleEdited=true;});
   for(const key of ['calOn','calTitle','calDay','calStart','calEnd','eventType','operatorType','dateMode','eventDateStart','eventDateEnd','title']){

@@ -4,7 +4,7 @@
  const $=id=>document.getElementById(id);
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const typeLabel={reading:'독서',writing:'글쓰기',themed:'주제모임',special:'특별행사'};
- const opLabel={studio:'작가작업실 제주 운영',rental:'대관 행사'};
+ const opLabel={studio:'작가작업실 제주 운영',rental:'대관 행사',external:'외부 행사'};
  const formatDate=value=>{
   const s=String(value||'');if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return '';
   const weekday=['일','월','화','수','목','금','토'][new Date(s+'T00:00:00Z').getUTCDay()];
