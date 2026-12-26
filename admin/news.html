@@ -97,7 +97,7 @@ tbody tr:last-child td{border-bottom:0}
 .editor-preview-body{padding:12px 0;overflow-wrap:anywhere}.editor-preview-body img{max-width:100%}
 @media(max-width:720px){.toolbar{flex-wrap:wrap}.toolbar .filter{max-width:100%!important}.dialog-confirm{padding:19px}}
 </style>
-<link rel="stylesheet" href="/assets/admin-topbar.css?v=20261112"><script defer src="/assets/admin-topbar.js?v=20261112"></script></head>
+<link rel="stylesheet" href="/assets/admin-topbar.css?v=20261112"><script defer src="/assets/admin-topbar.js?v=20261112"></script><script src="/assets/post-views.js?v=1"></script><style>#pvSort,.pv-cell select{width:auto;padding:7px 9px;border:1px solid #d6d6ce;border-radius:5px;background:#fff;color:#353c33;font:inherit;font-size:14px}#pvSort{margin-left:auto}#pvNote{font-size:12px;color:#696960;margin:10px 0}body .pv-cell{white-space:nowrap;text-align:center;background:#f5f8f1;padding:10px 8px;font-variant-numeric:tabular-nums;font-weight:600;color:#313729}body .pv-recent{color:#34613b}th.pv-cell{width:110px}</style><style>.container:has(#listView:not([hidden])){max-width:1400px}#listArea table{min-width:1100px}#listArea td,#listArea th{padding:12px 9px}#listArea th{white-space:nowrap}#listArea td:nth-child(3){min-width:115px;word-break:keep-all}#listArea td:nth-child(7){min-width:100px}</style></head>
 <body><header id="admin-topbar"><a class="admin-top-brand" href="/admin/">작가작업실 JEJU <small>관리자</small></a><nav aria-label="관리자 메뉴"><a class="admin-top-link" href="/admin/">Home</a><a class="admin-top-link" href="/admin/analytics.html">방문 분석</a><a class="admin-top-link" href="/admin/key-visual.html">Key Visual</a><a class="admin-top-link" href="/admin/books.html">작가 추천 도서</a><a class="admin-top-link" href="/admin/news.html" aria-current="page">모임·행사</a><a class="admin-top-link" href="/admin/participants.html">참가자</a><a class="admin-top-link" href="/admin/schedule.html">월간 캘린더</a><a class="admin-top-link" href="/admin/space.html">공간 소개</a><a class="admin-top-link" href="/admin/sms.html">문자 알림</a><button type="button" class="admin-top-link" id="logout" hidden>로그아웃</button></nav></header>
 <div class="container">
 
@@ -137,7 +137,8 @@ tbody tr:last-child td{border-bottom:0}
         <option value="studio">작가작업실 JEJU 운영</option><option value="rental">대관 행사</option><option value="external">외부 행사</option>
         <option value="legacy">미분류(기존 글)</option>
       </select>
-    </div>
+      <select id="pvSort" aria-label="목록 정렬"><option value="default">행사일순</option><option value="total">누적 조회수순</option><option value="recent">최근 7일 조회수순</option></select>
+    </div><div id="pvNote" role="status"></div>
     <div id="listArea" class="list-wrap"></div>
     <div class="counter" id="counter">게시물 조회 중</div>
     <details id="mediaInventory">
@@ -436,6 +437,7 @@ tbody tr:last-child td{border-bottom:0}
     syncDateFields();
     message('날짜 표시가 해제되었습니다. 저장하면 게시물에서도 삭제됩니다.');
   });
+  const views=window.createPostViews('news',$('pvSort'),$('pvNote'));
   function filterList() {
     const term = $('search').value.trim().toLocaleLowerCase('ko');
     const state=$('filter').value,kind=$('filterType').value,operator=$('filterOperator').value;
@@ -459,7 +461,9 @@ tbody tr:last-child td{border-bottom:0}
       const table = el('table');
       const thead = el('thead');
       const tr = el('tr');
-      ['모임·행사','유형','운영 구분','상태','마지막 수정','관리'].forEach(s => tr.appendChild(el('th','',s)));
+      ['모임·행사','유형','운영 구분','상태'].forEach(s => tr.appendChild(el('th','',s)));
+      views.header(tr,'th');
+      ['마지막 수정','관리'].forEach(s => tr.appendChild(el('th','',s)));
       thead.appendChild(tr); table.appendChild(thead);
       const tbody = el('tbody');
       rows.forEach(p => {
@@ -488,6 +492,7 @@ tbody tr:last-child td{border-bottom:0}
           a.style.color=stats.pending?'#aa3025':'#336744';a.href='/admin/participants.html?'+(stats.pending?'refunds=1&news='+p.id:'event='+stats.first);td1.appendChild(a);
         }
         tr.appendChild(td1);
+        views.row(tr,p.slug,'td');
         tr.appendChild(el('td','note',dateText(p.updated_at)));
         const td3 = el('td');
         const controls = el('div','actions');
@@ -497,7 +502,7 @@ tbody tr:last-child td{border-bottom:0}
         delBtn.type = 'button';delBtn.addEventListener('click',() => deletePost(p));
         controls.append(editBtn,delBtn);td3.appendChild(controls);tr.appendChild(td3);tbody.appendChild(tr);
       });
-      table.appendChild(tbody);area.appendChild(table);
+      table.appendChild(tbody);area.appendChild(table);views.update();
     }
     $('counter').textContent = '전체 ' + posts.length + '개 · 표시 ' + rows.length + '개  |  행사 시작일 내림차순';
   }
@@ -509,6 +514,7 @@ tbody tr:last-child td{border-bottom:0}
     posts.sort((a,b) => (b.event_date_start || '').localeCompare(a.event_date_start || '') ||
       new Date(b.updated_at||0) - new Date(a.updated_at||0));
     filterList();
+    views.refresh();
     const editId=new URLSearchParams(location.search).get('edit');
     if(editId){history.replaceState(null,'',location.pathname);const post=posts.find(x=>x.id===editId);if(post)editPost(post);}
   }
