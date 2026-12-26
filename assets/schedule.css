@@ -96,7 +96,8 @@
 #schedule a.sc-day{text-decoration:none}
 #schedule .sc-return{margin-top:28px}
 #schedule .sc-return .sc-back{display:inline-block;text-decoration:none}
-#schedule .sc-event-link{display:inline-block;margin-top:14px;color:#26382c;font-size:14px;text-underline-offset:4px}
+#schedule .sc-event-link{display:inline-block;align-self:flex-start;margin-top:14px;padding:7px 12px;border:1px solid #deded8;border-radius:5px;background:#f5f5f2;color:#26382c;font-size:14px;font-weight:400;line-height:1.5;text-decoration:none}
+#schedule .sc-event-link:hover{background:#ecece7;text-decoration:none}
 #schedule a.sc-day:focus-visible,#schedule .sc-back:focus-visible,#schedule .sc-event-link:focus-visible{outline:2px solid #26382c;outline-offset:2px}
 
 #schedule .sc-day.is-holiday .sc-date-num{color:#ad705b}
