@@ -171,3 +171,17 @@ body{padding-top:84px}#kv-hero.carousel-keyvisual{height:calc(100svh - 84px)}.pa
 @media(max-width:700px){
   #kv-hero .kv-description{font-size:16px}
 }
+
+/* Published post typography: explicit Kakao selections use the same Light face as ordinary body copy.
+   Preserve authored non-Kakao fonts, heading weights, bold, colors and sizes. */
+.book-detail .book-detail-copy [data-font="kakao"],
+.post-title ~ article.content,
+.post-title ~ article.content [data-font="kakao"]{font-family:HomeKakao,sans-serif}
+.post-title ~ article.content{font-weight:300}
+/* NEWS previously used normal weight for explicitly selected non-Kakao fonts. */
+.post-title ~ article.content [data-font]{font-weight:400}
+.post-title ~ article.content [data-font="kakao"]{font-weight:300}
+.post-title ~ article.content :is(h2,h3) [data-font]{font-weight:inherit}
+.book-detail .book-detail-copy :is(strong,b),
+.post-title ~ article.content :is(strong,b),
+.post-title ~ article.content :is(strong,b) [data-font]{font-weight:700}
